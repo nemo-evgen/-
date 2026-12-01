@@ -135,8 +135,11 @@ $result = foreach ($r in $rows) {
     # для строки 3 дополнительно показываем ACL: видно явные записи и унаследованные (I)
     if ($r.f_u -eq 'Allow' -and $r.f_g -eq 'Allow') {
         Write-Host '  ACL файла в этой комбинации (N = запрет, (I) = унаследовано):' -ForegroundColor DarkGray
-        & icacls $file
-        if (-not ((& icacls $file) -match '\(I\)')) {
+        # Out-Host: иначе вывод icacls попадет в собираемую таблицу $result
+        # и напечатается ниже, посреди Format-Table
+        $fileAcl = & icacls $file 2>&1
+        $fileAcl | Out-Host
+        if (-not ($fileAcl -match '\(I\)')) {
             Write-Host '  Примечание: унаследованных записей нет - на файле отключено наследование.' -ForegroundColor Yellow
             Write-Host '  Включить: icacls C:\Workspace\file.txt /inheritance:e' -ForegroundColor Yellow
         }
@@ -154,6 +157,10 @@ $result = foreach ($r in $rows) {
 }
 
 Reset-Acl
+
+# Reset-Acl снимает с каталога и запись Users:(OI)(CI)(RX); без нее пользователь
+# не обходит каталог и не может прочитать файл. Возвращаем базовый доступ.
+& icacls $dir /grant "${sidUsers}:(OI)(CI)(RX)" 2>&1 | Out-Null
 
 Write-Host ''
 Write-Host 'Готовая таблица для отчёта:' -ForegroundColor Cyan

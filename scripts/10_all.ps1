@@ -229,17 +229,23 @@ if ($stage -eq 1) {
     Shot 'E07' 'проверка 8: трасса procmon по file.txt'
 
     Head 'Проверки 9-10. Право Read & execute на file.txt'
+    Say 'проверяю базовый доступ к каталогу (без него пользователь не обойдет C:\Workspace)'
+    & icacls $Ws /grant "${SidUsers}:(OI)(CI)(RX)" | Out-Null
+    & icacls $Ws
     & icacls $File /remove:g 'User1' | Out-Null
     & icacls $File /grant 'User1:(RX)' | Out-Null
     & icacls $File
     $r = As-User 'User1' "type $File" 'c09_read'
     Show-Result $r 'User1'
-    Check 9 ($r.Code -eq 0) 'чтение при Read & execute разрешено'
+    Check 9 (($r.Code -eq 0) -and ($r.Out -match 'Test content')) 'чтение при Read & execute разрешено'
     Shot 'E08' 'проверка 9: чтение файла User1 при праве Read & execute'
 
+    $before = @(Get-Content -Path $File).Count
     $r = As-User 'User1' "echo extra line>> $File" 'c10_write'
     Show-Result $r 'User1'
-    Check 10 (Test-Denied $r) 'запись при Read & execute запрещена'
+    $after = @(Get-Content -Path $File).Count
+    Info ("строк до записи: {0}, после: {1}" -f $before, $after)
+    Check 10 ((Test-Denied $r) -and ($after -eq $before)) 'запись при Read & execute запрещена, файл не изменился'
     Shot 'E09' 'проверка 10: echo >> file.txt - Access is denied'
 
     Head 'Проверка 11. Desired Access в procmon'
