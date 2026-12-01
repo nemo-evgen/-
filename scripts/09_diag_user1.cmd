@@ -49,10 +49,10 @@ echo.
 echo Current line count:
 type "%F%" | find /c /v ""
 echo.
-echo Expected after both tests: 4 lines:
+echo Expected after both tests: 3 lines:
 echo   Test content for ACL experiments
 echo   DIAG-A-line
 echo   Press any key to continue . . .
-echo   ^(the file may also keep the previous appended lines^)
+echo If the count is lower, the command was not executed in this window.
 date /T & time /T
 pause
