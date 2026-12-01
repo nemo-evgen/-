@@ -106,7 +106,18 @@ function Show-Result($r, [string]$who) {
 }
 
 function Test-Denied($r) {
-    return ($r.Code -ne 0) -or ($r.Out -match 'Access is denied') -or ($r.Out -match 'Отказано в доступе') -or ($r.Out -match 'failed')
+    # отказ - это именно отказ в доступе; "не найден путь" отказом не считается
+    if ($r.Out -match 'Access is denied') { return $true }
+    if ($r.Out -match 'Отказано в доступе') { return $true }
+    if ($r.Out -match 'Failed processing')  { return $true }
+    if ($r.Out -match 'cannot find|File Not Found') { return $false }
+    return ($r.Code -ne 0)
+}
+
+function Test-Allowed($r) {
+    if ($r.Code -ne 0) { return $false }
+    if ($r.Out -match 'Access is denied|Отказано в доступе|cannot find|Failed processing') { return $false }
+    return $true
 }
 
 function Suspend-AdminsDeny { & icacls $Ws /remove:d $SidAdmins 2>&1 | Out-Null }
@@ -284,6 +295,11 @@ if ($stage -eq 1) {
 elseif ($stage -eq 2) {
     Head 'ЭТАП 2. Политика каталогов (Н6-Н9) и проверки 14-24'
 
+    Say 'рабочее состояние корня: снимаю возможный Deny Administrators от прошлого прогона'
+    & icacls $Ws /remove:d $SidAdmins 2>&1 | Out-Null
+    & icacls $Ws /grant "${SidAdmins}:(OI)(CI)(F)" 2>&1 | Out-Null
+    & icacls $Ws /grant "${SidUsers}:(OI)(CI)(RX)" 2>&1 | Out-Null
+
     Say 'файл для проверки 24 в Lib кладется до запрета для администраторов'
     Ensure-Dir (Join-Path $Ws 'Lib')
     Set-Content -Path (Join-Path $Ws 'Lib\readme.txt') -Value 'Lib content for check 24' -Encoding ASCII
@@ -337,7 +353,7 @@ elseif ($stage -eq 2) {
         Say ('проверка {0}: {1}' -f $s.n, $s.what)
         $r = As-User $s.user $s.cmd ('c{0}_{1}' -f $s.n, $s.user)
         Show-Result $r $s.user
-        if ($s.expect -eq 'OK') { Check $s.n ($r.Code -eq 0) $s.what }
+        if ($s.expect -eq 'OK') { Check $s.n (Test-Allowed $r) $s.what }
         else { Check $s.n (Test-Denied $r) $s.what }
         if ($s.ev) { Shot $s.ev $s.what }
     }
