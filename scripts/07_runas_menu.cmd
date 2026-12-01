@@ -1,20 +1,19 @@
 @echo off
-chcp 65001 >nul
 rem ============================================================
-rem  ЛР2: быстрое открытие консоли от имени нужной учётной записи
-rem  (для проверок 1, 4-7, 9-10, 15-24)
+rem  LAB2: open a console as the required account
+rem  (checks 1, 4-7, 9-10, 15-24). Pure ASCII file.
 rem ============================================================
 :menu
 cls
-echo ================ Выбор учётной записи ================
-echo   1 - User1      (проверки 1, 4-7, 9-10, 27-28)
-echo   2 - IvanovI    (проверки 15-16, 19-20)
-echo   3 - PetrovP    (проверки 17, 21-22)
-echo   4 - SidorovS   (проверки 18, 23)
-echo   5 - выход
+echo ================ Choose account ======================
+echo   1 - User1      (checks 1, 4-7, 9-10, 27-28)
+echo   2 - IvanovI    (checks 15-16, 19-20)
+echo   3 - PetrovP    (checks 17, 21-22)
+echo   4 - SidorovS   (checks 18, 23)
+echo   5 - exit
 echo ======================================================
 set "c="
-set /p "c=Введите номер: "
+set /p "c=Number: "
 if "%c%"=="1" ( runas /user:User1    cmd & goto menu )
 if "%c%"=="2" ( runas /user:IvanovI  cmd & goto menu )
 if "%c%"=="3" ( runas /user:PetrovP  cmd & goto menu )
