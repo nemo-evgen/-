@@ -302,6 +302,11 @@ elseif ($stage -eq 2) {
     & icacls $Ws /grant "${SidAdmins}:(OI)(CI)(F)" 2>&1 | Out-Null
     & icacls $Ws /grant "${SidUsers}:(OI)(CI)(RX)" 2>&1 | Out-Null
 
+    Say 'убираю результаты прошлого прогона, чтобы проверки 15-19 шли с чистого листа'
+    foreach ($p in @("$Ws\Temp\ivanov", "$Ws\Temp\petrov", "$Ws\Projects\p1")) {
+        if (Test-Path $p) { Remove-Item $p -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
     Say 'файл для проверки 24 в Lib кладется до запрета для администраторов'
     Ensure-Dir (Join-Path $Ws 'Lib')
     Set-Content -Path (Join-Path $Ws 'Lib\readme.txt') -Value 'Lib content for check 24' -Encoding ASCII
