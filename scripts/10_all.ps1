@@ -393,7 +393,8 @@ elseif ($stage -eq 4) {
     Head 'Проверка 25. Состояние UAC'
     $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
     $lua = (Get-ItemProperty -Path $key -Name EnableLUA).EnableLUA
-    & reg.exe query $key /v EnableLUA
+    # reg.exe не понимает путь провайдера PowerShell (HKLM:\...) - нужен HKLM\...
+    & reg.exe query 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' /v EnableLUA
     Check 25 ($lua -eq 0) ("EnableLUA = {0} (0 = UAC отключен)" -f $lua)
     Say 'в кадр: Control Panel -> Security and Maintenance -> Security, "User Account Control: Turned off"' 'Yellow'
     Shot 'E24' 'проверка 25: UAC отключен (Security and Maintenance + reg query EnableLUA)'
@@ -401,12 +402,16 @@ elseif ($stage -eq 4) {
     Head 'Настройка Н11. SeTakeOwnershipPrivilege для User1'
     $tmp = Join-Path $RunDir 'secpol.inf'
     $sdb = Join-Path $RunDir 'secpol.sdb'
+    $tmp2 = Join-Path $RunDir 'secpol_after.inf'
+    # в разделе [Privilege Rights] SID пишется со звездочкой: *S-1-5-21-...
+    $sidUser1 = ''
+    try { $sidUser1 = '*' + (Get-LocalUser -Name 'User1').SID.Value } catch { }
+    if (-not $sidUser1) { Bad 'не удалось получить SID пользователя User1' }
+
     & secedit.exe /export /cfg $tmp /quiet | Out-Null
     if (-not (Test-Path $tmp)) {
-        Bad 'secedit /export не сработал - выдайте право вручную: secpol.msc -> User Rights Assignment -> Take ownership of files or other objects -> Add User1'
+        Bad 'secedit /export не сработал'
     } else {
-        $sidUser1 = '*S-1-5-32-544'   # запасное значение, ниже заменяется SID-ом User1
-        try { $sidUser1 = (Get-LocalUser -Name 'User1').SID.Value } catch { }
         $txt = Get-Content $tmp -Raw
         $line = [regex]::Match($txt, '(?m)^SeTakeOwnershipPrivilege\s*=.*$')
         if ($line.Success) {
@@ -419,13 +424,30 @@ elseif ($stage -eq 4) {
         Set-Content -Path $tmp -Value $txt -Encoding Unicode
         & secedit.exe /configure /db $sdb /cfg $tmp /areas USER_RIGHTS /quiet | Out-Null
         & gpupdate.exe /force | Out-Null
-        Info ("в право добавлен SID User1: {0}" -f $sidUser1)
-        Info 'право вступает в силу после повторного входа User1 (новые процессы получают его сразу)'
+
+        # контроль: что реально записалось в локальную политику
+        if (Test-Path $tmp2) { Remove-Item $tmp2 -Force }
+        & secedit.exe /export /cfg $tmp2 /quiet | Out-Null
+        $applied = @(Get-Content $tmp2 | Where-Object { $_ -match 'SeTakeOwnershipPrivilege' })
+        Say ('в локальной политике: ' + ($applied -join '; '))
+        if ($applied -match [regex]::Escape($sidUser1)) {
+            Ok ("право выдано: {0}" -f $sidUser1)
+        } else {
+            Bad 'право не применилось автоматически'
+            Say 'выдайте вручную: secpol.msc -> Local Policies -> User Rights Assignment ->' 'Yellow'
+            Say '  Take ownership of files or other objects -> Add User1 -> OK -> gpupdate /force' 'Yellow'
+        }
     }
 
     Head 'Проверка 26. whoami /priv у User1'
     $r = As-User 'User1' 'whoami /priv | findstr /i TakeOwnership' 'c26_priv'
     Show-Result $r 'User1'
+    if ($r.Out -notmatch 'TakeOwnership') {
+        Say 'права нет в маркере - полный список привилегий User1 для диагностики:' 'Yellow'
+        $all = As-User 'User1' 'whoami /priv' 'c26_priv_all'
+        Show-Result $all 'User1'
+        Say 'обычно помогает повторный вход User1 (logoff/logon) и gpupdate /force' 'Yellow'
+    }
     Check 26 ($r.Out -match 'TakeOwnership') 'SeTakeOwnershipPrivilege в маркере User1'
     Shot 'E25' 'проверка 26: whoami /priv | findstr TakeOwnership в консоли User1'
 
