@@ -165,7 +165,10 @@ if (-not (Wait-State 'OPENED' 60)) {
     if (Wait-State 'DONE' 60) {
         $child.WaitForExit()
         $c2 = Show-File 'after check 5'
-        $pauseCount = (Get-Lines | Where-Object { $_ -eq $pauseText }).Count
+        # массив сначала в переменную: иначе Where-Object получает его
+        # одним объектом и .Count вернет длину массива, а не число совпадений
+        $linesNow   = Get-Lines
+        $pauseCount = @($linesNow | Where-Object { $_ -eq $pauseText }).Count
         Add-Result 'check 5' ($c2 -eq 3 -and $pauseCount -eq 2) `
             ("{0} line(s), of them {1} x '{2}' (expected 3 and 2)" -f $c2, $pauseCount, $pauseText)
     } else {
