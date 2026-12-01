@@ -35,6 +35,8 @@ $LogDir     = Join-Path $Root 'log'
 $StateDir   = Join-Path $Root 'state'
 $StateFile  = Join-Path $StateDir 'next.txt'
 $ScriptsDir = $PSScriptRoot
+if (-not $ScriptsDir) { $ScriptsDir = Split-Path -Parent $MyInvocation.MyCommand.Definition }
+if (-not $ScriptsDir) { throw 'Не удалось определить папку скриптов.' }
 
 $Ws        = 'C:\Workspace'
 $File      = 'C:\Workspace\file.txt'
@@ -83,7 +85,8 @@ function As-User([string]$user, [string]$command, [string]$tag) {
     $lines = @(
         '@echo off',
         'cd /d C:\',
-        ('( {0} ) > "{1}" 2>&1' -f $command, $outFile),
+        # whoami первым: в каждом захвате видно, от чьего имени он сделан
+        ('( whoami & {0} ) > "{1}" 2>&1' -f $command, $outFile),
         'exit /b %errorlevel%'
     )
     Set-Content -Path $cmdFile -Value $lines -Encoding ASCII
@@ -176,14 +179,32 @@ if ($stage -eq 1) {
     Shot 'E03' 'проверка 3: C:\Workspace -> Properties -> Security -> Advanced, диалог открывается и ACE можно менять (владелец объекта)'
     Say 'после кадра: восстановление доступа администратора и выдача прав User1' 'Yellow'
     & icacls $Ws /grant "${SidAdmins}:(OI)(CI)(F)" | Out-Null
+    & icacls $Ws /grant "${SidUsers}:(OI)(CI)(RX)" | Out-Null
     & icacls $File /grant "${SidAdmins}:F" | Out-Null
     & icacls $File /grant 'User1:F' | Out-Null
+    & icacls $Ws
     & icacls $File
 
     Head 'Проверка 1. Чтение file.txt пользователем User1'
     $r = As-User 'User1' "type $File" 'c01_read'
     Show-Result $r 'User1'
-    Check 1 ($r.Out -match 'Test content') 'файл прочитан'
+    $ok1 = ($r.Out -match 'Test content')
+    if (-not $ok1) {
+        Info 'отказ - снимаю диагностику:'
+        Say 'ACL каталога:'; & icacls $Ws
+        Say 'ACL файла:'; & icacls $File
+        $d = As-User 'User1' "dir $Ws" 'c01_dir'
+        Say 'листинг каталога от User1:'; Show-Result $d 'User1'
+        $d = As-User 'User1' 'whoami /priv | findstr /i ChangeNotify' 'c01_priv'
+        Say 'привилегия обхода каталогов у User1:'; Show-Result $d 'User1'
+        Say 'повторная попытка после выдачи Users:(OI)(CI)(RX) на каталог' 'Yellow'
+        & icacls $Ws /grant "${SidUsers}:(OI)(CI)(RX)" | Out-Null
+        Start-Sleep -Seconds 2
+        $r = As-User 'User1' "type $File" 'c01_read2'
+        Show-Result $r 'User1'
+        $ok1 = ($r.Out -match 'Test content')
+    }
+    Check 1 $ok1 'файл прочитан'
     Shot 'E01' 'проверка 1: вывод type C:\Workspace\file.txt из консоли User1'
 
     Head 'Проверка 2. Матрица из семи комбинаций Allow/Deny'

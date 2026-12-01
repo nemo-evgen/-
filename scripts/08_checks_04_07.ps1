@@ -24,11 +24,17 @@ param(
     [string]$RunDir    = 'C:\Lab2\run',
     [string]$UserName  = 'User1',
     [string]$Password  = 'P@ssw0rd',
-    [string]$ScriptsDir = $PSScriptRoot
+    [string]$ScriptsDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $pauseText = 'Press any key to continue . . .'
+
+# $PSScriptRoot в значении параметра по умолчанию может оказаться пустым
+# (зависит от способа запуска), поэтому папку скриптов определяем здесь.
+if (-not $ScriptsDir) { $ScriptsDir = $PSScriptRoot }
+if (-not $ScriptsDir) { $ScriptsDir = Split-Path -Parent $MyInvocation.MyCommand.Definition }
+if (-not $ScriptsDir) { throw 'Не удалось определить папку скриптов (ScriptsDir).' }
 $results   = New-Object System.Collections.ArrayList
 
 # ---------------------------------------------------------------- helpers
@@ -42,7 +48,12 @@ function Add-Result([string]$check, [bool]$ok, [string]$detail) {
     else     { Write-Host ("[FAIL] {0}: {1}" -f $check, $detail) -ForegroundColor Red }
 }
 
-function Get-Lines { @(Get-Content -Path $File -ErrorAction SilentlyContinue) }
+function Get-Lines {
+    # ,$lines - чтобы массив из одной строки не развернулся в строку:
+    # иначе $lines[0] вернёт 'T' (первый символ) вместо первой строки файла
+    $lines = @(Get-Content -Path $File -ErrorAction SilentlyContinue)
+    return ,$lines
+}
 
 function Show-File([string]$title = 'file content') {
     $lines = Get-Lines
