@@ -1,0 +1,8 @@
+Сценарий;IL процесса;IL объекта;Политики;Результат;Обоснование
+echo text >> secret.txt из обычной консоли (Medium);Medium;Medium;-;Разрешено;"MIC не препятствует операции; решение принимает DACL"
+echo text >> secret.txt из cmd-low.exe (Low);Low;Medium;-;Отказ (ACCESS_DENIED);MIC: запись вверх запрещена политикой No-Write-Up (для низкой метки действует по умолчанию)
+type secret.txt из cmd-low.exe (Low);Low;Medium;-;Разрешено;"MIC не препятствует операции; решение принимает DACL"
+type secret.txt после chml secret.txt -i:m -nr;Low;Medium;nr;Отказ (ACCESS_DENIED);MIC: чтение вверх запрещено политикой No-Read-Up
+запуск hostname-med.exe из cmd-low.exe;Low;Medium;-;Разрешено;"MIC не препятствует операции; решение принимает DACL"
+запуск hostname-med.exe после chml ... -nx;Low;Medium;nx;Отказ (ACCESS_DENIED);MIC: запуск вверх запрещён политикой No-Execute-Up
+сохранение hosts из notepad.exe, запущенного из cmd-low.exe;Low;Medium;nw;Отказ (ACCESS_DENIED);MIC: запись вверх запрещена политикой No-Write-Up (для низкой метки действует по умолчанию)

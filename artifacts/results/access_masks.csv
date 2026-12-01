@@ -1,0 +1,6 @@
+Операция;Маска на файле;Маска на каталоге;Пояснение;GENERIC_READ;GENERIC_WRITE
+Запуск исполняемого файла;0x1200A1;0x0000A0;"Read & execute (FILE_EXECUTE + FILE_READ_DATA); на каталоге — Traverse folder (FILE_EXECUTE) либо привилегия SeChangeNotifyPrivilege";0x120089;0x120116
+Чтение данных из файла;0x120089;0x000081;"Read data (FILE_READ_DATA); на каталоге — Traverse folder";0x120089;0x120116
+Запись данных в файл;0x120116;0x000006;"Write data / Append data (FILE_WRITE_DATA, FILE_APPEND_DATA); на каталоге — Traverse folder";0x120089;0x120116
+Удаление файла;0x010000;0x010040;DELETE на файле либо Delete subfolders and files (FILE_DELETE_CHILD) на каталоге;0x120089;0x120116
+Переименование файла;0x010002;0x000046;DELETE на файле + Create files / Create folders (FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY) и Delete subfolders and files на каталоге;0x120089;0x120116
