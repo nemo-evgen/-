@@ -209,18 +209,45 @@ def title_page(doc, meta):
     doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
 
 
-def add_table(doc, rows):
+def resolve(path, src):
+    return path if os.path.isabs(path) else os.path.join(os.path.dirname(os.path.abspath(src)), path)
+
+
+IMGCELL_RE = re.compile(r'^\[\[IMGCELL:([^:\]]+)(?::([\d.]+))?\]\]\s*(.*)$', re.S)
+
+
+def add_table(doc, rows, src='.', widths=None):
     header, body = rows[0], rows[1:]
     table = doc.add_table(rows=1, cols=len(header))
     table.style = 'Table Grid'
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    if widths:
+        table.autofit = False
     def fill(cell, cell_text, bold, align):
         cell.text = ''
         p = cell.paragraphs[0]
         p.paragraph_format.first_line_indent = Cm(0)
         p.paragraph_format.line_spacing = 1.0
         p.alignment = align
-        parts = str(cell_text).split('<br>')
+
+        text = str(cell_text).strip()
+        m = IMGCELL_RE.match(text)
+        if m:  # картинка внутри ячейки (свидетельство в протоколе проверок)
+            path, width, rest = m.group(1).strip(), float(m.group(2) or 8.0), m.group(3).strip()
+            full = resolve(path, src)
+            if os.path.exists(full):
+                p.add_run().add_picture(full, width=Cm(width))
+            else:
+                r = p.add_run(f'[нет файла: {path}]')
+                set_run_font(r, size=10, italic=True, color=RGBColor(0xC0, 0x00, 0x00))
+            if rest:
+                p2 = cell.add_paragraph()
+                p2.paragraph_format.first_line_indent = Cm(0)
+                p2.paragraph_format.line_spacing = 1.0
+                add_inline(p2, rest, size=10)
+            return
+
+        parts = text.split('<br>')
         for k, part in enumerate(parts):
             if k:
                 br = p.add_run()
@@ -237,6 +264,11 @@ def add_table(doc, rows):
         cells = table.add_row().cells
         for i, cell_text in enumerate(row[:len(header)]):
             fill(cells[i], cell_text, False, WD_ALIGN_PARAGRAPH.LEFT)
+    if widths:
+        for row in table.rows:
+            for idx, cell in enumerate(row.cells):
+                if idx < len(widths):
+                    cell.width = Cm(widths[idx])
     doc.add_paragraph().paragraph_format.space_after = Pt(6)
     return table
 
@@ -257,10 +289,13 @@ def build(src, dst):
     i = 0
     n = len(lines)
 
+    cols = [None]   # ширины колонок для следующей таблицы, [[COLS:2,3,4]]
+
     def flush_table(buf):
         if buf:
-            add_table(doc, buf)
+            add_table(doc, buf, src, cols[0])
             buf.clear()
+            cols[0] = None
         return buf
 
     table_buf = []
@@ -288,6 +323,10 @@ def build(src, dst):
             title_page(doc, meta)
             i += 1
             continue
+        if stripped.startswith('[[COLS:'):
+            cols[0] = [float(x) for x in stripped[7:].rstrip(']').split(',')]
+            i += 1
+            continue
         if stripped == '[[PAGEBREAK]]':
             doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
             i += 1
@@ -306,7 +345,7 @@ def build(src, dst):
             path, caption = m.group(1).strip(), (m.group(2) or '').strip()
             img_counter[0] += 1
             num = img_counter[0]
-            full = path if os.path.isabs(path) else os.path.join(os.path.dirname(src), path)
+            full = resolve(path, src)
             if os.path.exists(full):
                 p = doc.add_paragraph()
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
