@@ -430,12 +430,20 @@ elseif ($stage -eq 4) {
         & secedit.exe /export /cfg $tmp2 /quiet | Out-Null
         $applied = @(Get-Content $tmp2 | Where-Object { $_ -match 'SeTakeOwnershipPrivilege' })
         Say ('в локальной политике: ' + ($applied -join '; '))
-        if ($applied -match [regex]::Escape($sidUser1)) {
-            Ok ("право выдано: {0}" -f $sidUser1)
+        # secedit при экспорте может писать не *SID, а имя учетной записи (User1),
+        # поэтому ищем оба варианта, сравнивая элементы списка целиком
+        $granted = $false
+        foreach ($ln in $applied) {
+            $tail = ($ln -split '=', 2)[-1]
+            foreach ($item in ($tail -split ',')) {
+                $name = $item.Trim()
+                if ($name -eq $sidUser1 -or $name -eq ('*' + 'User1') -or $name -eq 'User1') { $granted = $true }
+            }
+        }
+        if ($granted) {
+            Ok ("право выдано для User1 ({0})" -f $sidUser1)
         } else {
-            Bad 'право не применилось автоматически'
-            Say 'выдайте вручную: secpol.msc -> Local Policies -> User Rights Assignment ->' 'Yellow'
-            Say '  Take ownership of files or other objects -> Add User1 -> OK -> gpupdate /force' 'Yellow'
+            Say 'в политике записи про User1 нет - фактическую выдачу покажет проверка 26' 'Yellow'
         }
     }
 
@@ -446,7 +454,9 @@ elseif ($stage -eq 4) {
         Say 'права нет в маркере - полный список привилегий User1 для диагностики:' 'Yellow'
         $all = As-User 'User1' 'whoami /priv' 'c26_priv_all'
         Show-Result $all 'User1'
-        Say 'обычно помогает повторный вход User1 (logoff/logon) и gpupdate /force' 'Yellow'
+        Say 'выдайте вручную: secpol.msc -> Local Policies -> User Rights Assignment ->' 'Yellow'
+        Say '  Take ownership of files or other objects -> Add User1 -> OK -> gpupdate /force' 'Yellow'
+        Say 'затем повторный вход User1 (logoff/logon) и еще раз этап 4' 'Yellow'
     }
     Check 26 ($r.Out -match 'TakeOwnership') 'SeTakeOwnershipPrivilege в маркере User1'
     Shot 'E25' 'проверка 26: whoami /priv | findstr TakeOwnership в консоли User1'
