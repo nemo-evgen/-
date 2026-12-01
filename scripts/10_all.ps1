@@ -1,4 +1,4 @@
-﻿﻿﻿#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
     10_all.ps1 - полный автопрогон ЛР2 (настройки + 36 проверок) по этапам.
 
@@ -165,12 +165,13 @@ if ($stage -eq 1) {
     if (Get-LocalUser -Name 'User1' -ErrorAction SilentlyContinue) { Ok 'User1 есть' } else { Bad 'User1 не создан' }
 
     Say 'Н3: на Workspace отключено наследование, список доступа пуст (владелец - Administrators)'
-    $acl = New-Object System.Security.AccessControl.DirectorySecurity
-    $acl.SetAccessRuleProtection($true, $false)
-    $acl.SetOwner((New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')))
-    Set-Acl -Path $Ws -AclObject $acl
+    $acl = Get-Acl -Path $Ws
+    $acl.SetAccessRuleProtection($true, $false)          # наследование выключено, унаследованное не копировать
+    foreach ($ace in @($acl.Access)) { $acl.RemoveAccessRuleSpecific($ace) | Out-Null }
+    Set-Acl -Path $Ws -AclObject $acl                     # DACL присутствует и пуст: доступа нет ни у кого
+    $left = (Get-Acl -Path $Ws).Access.Count
     & icacls $Ws
-    Ok 'ACL пуст, владелец - Administrators'
+    if ($left -eq 0) { Ok 'ACL пуст, владелец - Administrators' } else { Bad ("в ACL осталось {0} записей" -f $left) }
 
     Shot 'E03' 'проверка 3: C:\Workspace -> Properties -> Security -> Advanced, диалог открывается и ACE можно менять (владелец объекта)'
     Say 'после кадра: восстановление доступа администратора и выдача прав User1' 'Yellow'
