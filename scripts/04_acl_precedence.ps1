@@ -1,4 +1,4 @@
-﻿# ============================================================
+﻿﻿﻿# ============================================================
 #  ЛР2, пункт 2.1.1: таблица приоритета ACL (7 комбинаций)
 #  Запуск: Windows PowerShell 5.1 от имени администратора.
 #  Требования: существует C:\Workspace\file.txt и пользователь User1 (пароль P@ssw0rd).
@@ -21,6 +21,12 @@
 #      -> доступ разрешён.
 #  То есть правило "Deny приоритетнее Allow" действует внутри одного уровня
 #  (явный Deny > явный Allow; унаследованный Deny > унаследованный Allow).
+#
+#  ВЗАИМОДЕЙСТВИЕ С ПОЛИТИКОЙ (п. 2.2.2). На C:\Workspace стоит
+#  Deny Administrators:(OI)(CI)(F), и эта запись наследуется файлом file.txt.
+#  После применения политики администратор не может даже проверить наличие
+#  файла: Test-Path возвращает "Access is denied". Поэтому скрипт сам снимает
+#  этот запрет на время проверки и возвращает его на место в конце.
 # ============================================================
 
 $ErrorActionPreference = 'Stop'
@@ -30,7 +36,38 @@ $file = 'C:\Workspace\file.txt'
 $sidUsers = '*S-1-5-32-545'      # BUILTIN\Users
 $password = 'P@ssw0rd'
 
-if (-not (Test-Path $file)) { throw "Нет файла $file (сначала scripts\01_env_and_objects.cmd)" }
+# ---------- взаимодействие с политикой: временно снять Deny Administrators ----------
+function Test-DenyAdmins([string]$path) {
+    try { $acl = Get-Acl -Path $path -ErrorAction Stop } catch { return $false }
+    foreach ($ace in $acl.Access) {
+        if ($ace.AccessControlType -ne 'Deny') { continue }
+        try { $sid = $ace.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }
+        catch { continue }
+        if ($sid -eq 'S-1-5-32-544') { return $true }
+    }
+    return $false
+}
+
+$restorePolicy = $false
+if (Test-DenyAdmins $dir) {
+    Write-Host 'На C:\Workspace действует запрет для Administrators (политика п. 2.2.2).' -ForegroundColor Yellow
+    Write-Host 'Снимаю его на время проверки, в конце верну на место.' -ForegroundColor Yellow
+    & icacls $dir  /remove:d '*S-1-5-32-544' 2>&1 | Out-Null
+    & icacls $file /remove:d '*S-1-5-32-544' 2>&1 | Out-Null
+    $restorePolicy = $true
+}
+
+# на случай прерванного прогона: снять остатки запретов для User1 и Users
+& icacls $dir  /remove:d 'User1' '*S-1-5-32-545' 2>&1 | Out-Null
+& icacls $file /remove:d 'User1' '*S-1-5-32-545' 2>&1 | Out-Null
+
+if (-not [IO.File]::Exists($file)) {
+    Write-Host ("[ERROR] Нет доступа к {0}. Снять запрет вручную и повторить запуск:" -f $file) -ForegroundColor Red
+    Write-Host '        takeown /f C:\Workspace /a' -ForegroundColor Red
+    Write-Host '        icacls C:\Workspace /remove:d *S-1-5-32-544' -ForegroundColor Red
+    Write-Host '        icacls C:\Workspace /remove:d User1' -ForegroundColor Red
+    throw "Нет файла $file (сначала scripts\01_env_and_objects.cmd)"
+}
 if (-not (Get-LocalUser -Name 'User1' -ErrorAction SilentlyContinue)) { throw 'Нет пользователя User1' }
 
 $secure = ConvertTo-SecureString $password -AsPlainText -Force
@@ -139,4 +176,10 @@ Write-Host '  поэтому унаследованный Deny уже не ра�
 Write-Host '  Deny приоритетнее Allow внутри одного уровня: явный Deny > явный Allow,'
 Write-Host '  унаследованный Deny > унаследованный Allow.'
 Write-Host ''
+if ($restorePolicy) {
+    Reset-Acl
+    & icacls $dir /deny '*S-1-5-32-544:(OI)(CI)(F)' | Out-Null
+    Write-Host 'Политика восстановлена: C:\Workspace - Deny Administrators:(OI)(CI)(F).' -ForegroundColor Yellow
+    Write-Host 'Дальше администратор снова не имеет доступа к каталогу (проверка 13).' -ForegroundColor Yellow
+}
 Write-Host ('Окончание: {0}' -f (Get-Date -Format 'dd.MM.yyyy HH:mm:ss'))
