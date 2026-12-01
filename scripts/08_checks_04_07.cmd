@@ -69,6 +69,8 @@ echo  and press any key IN THAT WINDOW. Then press Enter here.
 echo ================================================================
 pause
 call :show_status "%START%"
+call :count_lines
+set START=%LINES%
 date /T & time /T
 type "%F%"
 echo.
@@ -77,7 +79,9 @@ echo ================================================================
 echo  STEP 2 / check 5
 echo  In the User1 console type again:
 echo      pause ^>^> C:\Workspace\file.txt
-echo  and DO NOT press a key there yet. Press Enter here instead.
+echo  IMPORTANT: after Enter NO prompt appears - the window looks frozen,
+echo  that is OK, the file handle is already open. DO NOT press a key
+echo  there yet. Press Enter here instead.
 echo ================================================================
 pause
 echo  [*] Applying DENY for User1 ...
