@@ -109,14 +109,16 @@ function Test-Denied($r) {
     # отказ - это именно отказ в доступе; "не найден путь" отказом не считается
     if ($r.Out -match 'Access is denied') { return $true }
     if ($r.Out -match 'Отказано в доступе') { return $true }
-    if ($r.Out -match 'Failed processing')  { return $true }
+    if ($r.Out -match 'Failed processing [1-9]') { return $true }
     if ($r.Out -match 'cannot find|File Not Found') { return $false }
     return ($r.Code -ne 0)
 }
 
 function Test-Allowed($r) {
     if ($r.Code -ne 0) { return $false }
-    if ($r.Out -match 'Access is denied|Отказано в доступе|cannot find|Failed processing') { return $false }
+    # именно "Failed processing 1" и больше; "Failed processing 0 files" - успех
+    if ($r.Out -match 'Access is denied|Отказано в доступе|cannot find') { return $false }
+    if ($r.Out -match 'Failed processing [1-9]') { return $false }
     return $true
 }
 
@@ -324,13 +326,13 @@ elseif ($stage -eq 2) {
         @{ n = 15; ev = 'E14'; user = 'IvanovI';  expect = 'OK';     cmd = "mkdir $Ws\Temp\ivanov";                      what = 'IvanovI создает подкаталог в Temp' },
         @{ n = 16; ev = 'E15'; user = 'IvanovI';  expect = 'OK';     cmd = "echo x > $Ws\Temp\ivanov\a.txt & icacls $Ws\Temp\ivanov /grant IvanovI:F"; what = 'IvanovI пишет файл и меняет ACL своего подкаталога' },
         @{ n = 17; ev = 'E16'; user = 'PetrovP';  expect = 'OK';     cmd = "mkdir $Ws\Temp\petrov";                      what = 'PetrovP создает подкаталог в Temp' },
-        @{ n = 18; ev = 'E17'; user = 'SidorovS'; expect = 'DENIED'; cmd = "dir $Ws\Temp";                                what = 'SidorovS открывает Temp' },
+        @{ n = 18; ev = 'E17'; user = 'SidorovS'; expect = 'DENIED'; cmd = "cd /d $Ws\Temp";                             what = 'SidorovS открывает Temp' },
         @{ n = 19; ev = 'E18'; user = 'IvanovI';  expect = 'OK';     cmd = "mkdir $Ws\Projects\p1";                      what = 'IvanovI создает подкаталог в Projects' },
         @{ n = 20; gui = $true; ev = 'E19'; what = 'Effective Access для IvanovI на C:\Workspace\Projects\p1 (Change permissions не предоставлено ACL)' },
         @{ n = 21; ev = 'E20'; user = 'IvanovI';  expect = 'OK';     cmd = "echo text > $Ws\Projects\p1\a.txt";          what = 'IvanovI кладет файл в свой подкаталог Projects' },
         @{ n = 21; ev = '';    user = 'PetrovP';  expect = 'OK';     cmd = "type $Ws\Projects\p1\a.txt";                 what = 'PetrovP читает файл в Projects' },
         @{ n = 22; ev = 'E21'; user = 'PetrovP';  expect = 'DENIED'; cmd = "icacls $Ws\Projects\p1 /grant PetrovP:F";    what = 'PetrovP меняет права на подкаталог Projects' },
-        @{ n = 23; ev = 'E22'; user = 'SidorovS'; expect = 'DENIED'; cmd = "dir $Ws\Projects";                            what = 'SidorovS открывает Projects' },
+        @{ n = 23; ev = 'E22'; user = 'SidorovS'; expect = 'DENIED'; cmd = "cd /d $Ws\Projects";                         what = 'SidorovS открывает Projects' },
         @{ n = 24; ev = 'E23'; user = 'IvanovI';  expect = 'OK';     cmd = "type $Ws\Lib\readme.txt";                    what = 'IvanovI читает Lib' },
         @{ n = 24; ev = '';    user = 'PetrovP';  expect = 'OK';     cmd = "type $Ws\Lib\readme.txt";                    what = 'PetrovP читает Lib' },
         @{ n = 24; ev = '';    user = 'SidorovS'; expect = 'OK';     cmd = "type $Ws\Lib\readme.txt";                    what = 'SidorovS читает Lib' }
