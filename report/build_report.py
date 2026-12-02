@@ -34,6 +34,7 @@ from docx.shared import Cm, Pt, RGBColor
 
 FONT = 'Times New Roman'
 MONO = 'Consolas'
+FIG_DASH = '—'      # разделитель в подписи рисунка: «Рисунок 1 — ...»
 
 # ------------------------------------------------------------------ утилиты
 
@@ -223,39 +224,46 @@ def add_table(doc, rows, src='.', widths=None):
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     if widths:
         table.autofit = False
-    def fill(cell, cell_text, bold, align):
-        cell.text = ''
-        p = cell.paragraphs[0]
+    def cell_para(cell, first):
+        """Абзац ячейки: первый уже существует, остальные добавляются."""
+        if first[0]:
+            p = cell.paragraphs[0]
+            first[0] = False
+        else:
+            p = cell.add_paragraph()
         p.paragraph_format.first_line_indent = Cm(0)
         p.paragraph_format.line_spacing = 1.0
-        p.alignment = align
+        return p
 
+    def fill(cell, cell_text, bold, align):
+        cell.text = ''
+        first = [True]
         text = str(cell_text).strip()
-        m = IMGCELL_RE.match(text)
-        if m:  # картинка внутри ячейки (свидетельство в протоколе проверок)
-            path, width, rest = m.group(1).strip(), float(m.group(2) or 8.0), m.group(3).strip()
-            full = resolve(path, src)
-            if os.path.exists(full):
-                p.add_run().add_picture(full, width=Cm(width))
-            else:
-                r = p.add_run(f'[нет файла: {path}]')
-                set_run_font(r, size=10, italic=True, color=RGBColor(0xC0, 0x00, 0x00))
-            if rest:
-                p2 = cell.add_paragraph()
-                p2.paragraph_format.first_line_indent = Cm(0)
-                p2.paragraph_format.line_spacing = 1.0
-                add_inline(p2, rest, size=10)
-            return
 
-        parts = text.split('<br>')
-        for k, part in enumerate(parts):
-            if k:
-                br = p.add_run()
-                br.add_break()
+        for part in text.split('<br>'):
+            part = part.strip()
+            m = IMGCELL_RE.match(part)
+            if m:  # картинка внутри ячейки (свидетельство в протоколе проверок)
+                path, width, rest = m.group(1).strip(), float(m.group(2) or 8.0), m.group(3).strip()
+                p = cell_para(cell, first)
+                p.alignment = align
+                full = resolve(path, src)
+                if os.path.exists(full):
+                    p.add_run().add_picture(full, width=Cm(width))
+                else:
+                    r = p.add_run(f'[нет файла: {path}]')
+                    set_run_font(r, size=10, italic=True, color=RGBColor(0xC0, 0x00, 0x00))
+                if rest:
+                    p2 = cell_para(cell, first)
+                    add_inline(p2, rest, size=10)
+                continue
+
+            p = cell_para(cell, first)
+            p.alignment = align
             add_inline(p, part, size=12, bold=bold)
-        if bold:
-            for r in p.runs:
-                r.bold = True
+            if bold:
+                for r in p.runs:
+                    r.bold = True
 
     hdr = table.rows[0].cells
     for i, cell_text in enumerate(header):
@@ -275,17 +283,14 @@ def add_table(doc, rows, src='.', widths=None):
 
 # ------------------------------------------------------------------ сборка
 
-def build(src, dst):
-    with open(src, encoding='utf-8') as f:
-        raw = f.read().splitlines()
+def render(doc, lines, src, start_image=0, meta=None):
+    """Отрисовывает разметку Markdown в уже подготовленный документ.
 
-    meta, lines = parse_front_matter(raw)
-
-    doc = Document()
-    setup_styles(doc)
-    setup_section(doc)
-
-    img_counter = [0]
+    Используется и build() (свой титульный лист), и сборщиками отдельных
+    отчётов (build_lr1.py), у которых титульный лист свой.
+    Возвращает номер последнего рисунка.
+    """
+    img_counter = [start_image]
     i = 0
     n = len(lines)
 
@@ -320,7 +325,7 @@ def build(src, dst):
 
         # --- маркеры
         if stripped == '[[TITLEPAGE]]':
-            title_page(doc, meta)
+            title_page(doc, meta or {})
             i += 1
             continue
         if stripped.startswith('[[COLS:'):
@@ -361,7 +366,7 @@ def build(src, dst):
             cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
             cap.paragraph_format.first_line_indent = Cm(0)
             cap.paragraph_format.space_after = Pt(12)
-            add_inline(cap, f'Рисунок {num} — {caption}', size=12)
+            add_inline(cap, f'Рисунок {num} {FIG_DASH} {caption}', size=12)
             i += 1
             continue
 
@@ -447,8 +452,22 @@ def build(src, dst):
         add_inline(p, ' '.join(buf))
 
     flush_table(table_buf)
-    doc.save(dst)
     return img_counter[0]
+
+
+def build(src, dst):
+    with open(src, encoding='utf-8') as f:
+        raw = f.read().splitlines()
+
+    meta, lines = parse_front_matter(raw)
+
+    doc = Document()
+    setup_styles(doc)
+    setup_section(doc)
+
+    images = render(doc, lines, src, meta=meta)
+    doc.save(dst)
+    return images
 
 
 def main():

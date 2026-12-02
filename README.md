@@ -35,11 +35,16 @@ scripts/
   08_child_hold.ps1              второй терминал: держит дескриптор файла (User1)
   08_child_probe.ps1             второй терминал: пробное открытие файла (User1)
 report/
-  Отчет_ЛР2.md                  исходник отчёта (Markdown)
+  Отчет_ЛР2.md                  исходник отчёта по ЛР2 (Markdown)
   Отчет_ЛР2.docx                собранный отчёт: 13 настроек, 36 проверок,
                                 34 свидетельства + Приложение А/Б
   build_report.py               сборщик Markdown → DOCX
   img/                          скриншоты E01…E34, A01…A05
+  Отчет_ЛР1.md                  исходник отчёта по ЛР1 (UEFI/SecureBoot)
+  Отчет_ЛР1.docx                отчёт по ЛР1 по требованиям курса: 10 настроек,
+                                8 проверок, 10 снимков в протоколе
+  build_lr1.py                  сборщик ЛР1 (свой титульный лист)
+  lr1_img/                      снимки из исходной работы по ЛР1 (fig01…fig10)
 ```
 
 ## Порядок выполнения (автоматический)
@@ -68,6 +73,7 @@ C:\Lab2\scripts\00_start.cmd
 ```bash
 python3 -m venv .venv && .venv/bin/pip install python-docx
 .venv/bin/python report/build_report.py        # → report/Отчет_ЛР2.docx
+.venv/bin/python report/build_lr1.py           # → report/Отчет_ЛР1.docx
 ```
 
 Оформление: A4, поля 3/1,5/2/2 см, Times New Roman 14 пт, интервал 1,5, красная строка 1,25 см,
