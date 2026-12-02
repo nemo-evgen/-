@@ -162,7 +162,9 @@ function Start-Gui {
     Add-Log ('START ' + $Exe + ' ' + ($Arguments -join ' '))
     $p = $null
     try {
-        $p = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru -ErrorAction Stop
+        $startArgs = @{ FilePath = $Exe; PassThru = $true; ErrorAction = 'Stop' }
+        if ($Arguments.Count -gt 0) { $startArgs['ArgumentList'] = $Arguments }
+        $p = Start-Process @startArgs
     } catch {
         Write-Warn2 ('не удалось запустить ' + (Split-Path -Leaf $Exe) + ': ' + $_.Exception.Message)
     }
@@ -459,8 +461,9 @@ function Show-CiPolicies {
     } else {
         Write-Warn2 ('нет каталога ' + $dir)
     }
-    if (Get-Command CiTool.exe -ErrorAction SilentlyContinue) {
-        $text = Invoke-Cap -Title 'CiTool' -Exe 'CiTool.exe' -Arguments @('-lp')
+    $ciTool = 'C:\Windows\System32\CiTool.exe'
+    if (Test-Path -LiteralPath $ciTool) {
+        $text = Invoke-Cap -Title 'CiTool' -Exe $ciTool -Arguments @('-lp')
         return $text
     }
     Write-Warn2 'CiTool.exe не найден'
@@ -470,8 +473,9 @@ function Show-CiPolicies {
 function Update-CiPolicy {
     Write-Step 'Обновление политик Code Integrity'
     $done = $false
-    if (Get-Command CiTool.exe -ErrorAction SilentlyContinue) {
-        Invoke-Cap -Title 'CiTool -r' -Exe 'CiTool.exe' -Arguments @('-r') | Out-Null
+    $ciTool = 'C:\Windows\System32\CiTool.exe'
+    if (Test-Path -LiteralPath $ciTool) {
+        Invoke-Cap -Title 'CiTool -r' -Exe $ciTool -Arguments @('-r') | Out-Null
         $done = $true
     }
     $rp = Get-RefreshPolicyPath
@@ -521,8 +525,16 @@ function Deploy-CiPolicy {
             throw 'нет командлета ConvertFrom-CIPolicy: сохраните .cip из WDAC Wizard в ' + $Folder
         }
         [xml]$x = Get-Content -LiteralPath $XmlPath
-        $policyId = $x.SiPolicy.PolicyID
-        if (-not $policyId) { throw ('в файле ' + $XmlPath + ' нет PolicyID') }
+        $policyId = $null
+        if ($x.SiPolicy.PolicyID) { $policyId = $x.SiPolicy.PolicyID }
+        else {
+            $nodes = $x.SelectNodes('//*[local-name()="PolicyID"]')
+            if ($nodes.Count -gt 0) { $policyId = $nodes[0].InnerText }
+        }
+        if (-not $policyId) {
+            $policyId = [System.IO.Path]::GetFileNameWithoutExtension($XmlPath)
+            Write-Warn2 ('PolicyID не найден в XML, используется имя файла: ' + $policyId)
+        }
         $target = Join-Path $Folder ($policyId + '.cip')
         ConvertFrom-CIPolicy -XmlFilePath $XmlPath -BinaryFilePath $target | Out-Null
         Write-Ok ('собран бинарный файл политики: ' + (Split-Path -Leaf $target))
