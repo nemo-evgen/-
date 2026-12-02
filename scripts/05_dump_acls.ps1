@@ -13,14 +13,26 @@ $outDir = Join-Path $root '_report'
 $out   = Join-Path $outDir 'acls.txt'
 $sidAdmins = '*S-1-5-32-544'
 
-if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
+# Запрет для администраторов определяем по DACL, а не по тексту icacls:
+# в выводе icacls запрет выглядит как (N), слова DENY там нет.
+$hadDeny = $false
+try {
+    $aclRoot = Get-Acl -Path $root -ErrorAction Stop
+    foreach ($ace in $aclRoot.Access) {
+        if ($ace.AccessControlType -ne 'Deny') { continue }
+        try { $sid = $ace.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }
+        catch { continue }
+        if ($sid -eq 'S-1-5-32-544') { $hadDeny = $true }
+    }
+} catch { $hadDeny = $true }
 
-$denyLine = & icacls $root | Select-String 'S-1-5-32-544.*(DENY|Запрет)' 
-$hadDeny = [bool]$denyLine
 if ($hadDeny) {
     Write-Host '[*] Временно снимаю Deny для Administrators, чтобы прочитать ACL...'
     & icacls $root /remove:d $sidAdmins | Out-Null
 }
+
+# каталог для выгрузки создаем ПОСЛЕ снятия запрета - иначе "Access is denied"
+if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
 
 "===== ACL dump $(Get-Date -Format 'yyyy-MM-dd HH:mm') =====" | Out-File $out -Encoding UTF8
 "" | Out-File $out -Append -Encoding UTF8
