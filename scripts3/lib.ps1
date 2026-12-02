@@ -298,6 +298,15 @@ function Get-SysinternalsDir {
     return $dir
 }
 
+function Get-ProcmonPath {
+    $si = Get-SysinternalsDir
+    foreach ($name in @('procmon64.exe', 'procmon.exe')) {
+        $p = Join-Path $si $name
+        if (Test-Path -LiteralPath $p) { return $p }
+    }
+    throw 'не найден procmon.exe или procmon64.exe в каталоге sysinternals'
+}
+
 function Get-RefreshPolicyPath {
     return (Find-First @(
         (Join-Path $Utils 'RefreshPolicy(AMD64).exe'),

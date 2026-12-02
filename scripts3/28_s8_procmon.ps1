@@ -13,8 +13,7 @@ Write-Section 'ЭТАП 8. Самостоятельная работа: норм
 Assert-Admin
 
 $si = Get-SysinternalsDir
-$procmon = Join-Path $si 'procmon64.exe'
-if (-not (Test-Path -LiteralPath $procmon)) { throw ('не найден ' + $procmon) }
+$procmon = Get-ProcmonPath
 
 $polDir = Join-Path $PolDir 'drivers'
 $driverXml = Join-Path $polDir 'Lab3-Drivers.xml'

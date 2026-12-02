@@ -56,10 +56,8 @@ if ($phase -eq 'policy') {
     Update-CiPolicy
     Show-CiPolicies | Out-Null
 
-    Write-Step 'Запуск procmon64.exe при политике в режиме аудита'
-    $si = Get-SysinternalsDir
-    $procmon = Join-Path $si 'procmon64.exe'
-    if (-not (Test-Path -LiteralPath $procmon)) { throw ('не найден ' + $procmon) }
+    Write-Step 'Запуск Process Monitor при политике в режиме аудита'
+    $procmon = Get-ProcmonPath
     $r = Start-Gui -Exe $procmon -Arguments @('/Quiet', '/Minimized') -WaitSec 5
     Write-Info 'в режиме аудита запуск разрешён, но драйвер procmon загрузиться не может'
 
@@ -148,7 +146,7 @@ if ($phase -eq 'events') {
     Write-Step 'Проверка: psexec и procmon64 запускаются, Autoruns64 блокируется'
     $si = Get-SysinternalsDir
     $psexec = Join-Path $si 'psexec.exe'
-    $procmon = Join-Path $si 'procmon64.exe'
+    $procmon = Get-ProcmonPath
     $autoruns = Join-Path $si 'Autoruns64.exe'
     $psOut = Invoke-Cap -Title 'psexec' -Exe $psexec -Arguments @('-accepteula', '-nobanner', 'cmd', '/c', 'echo psexec_ok')
     Save-Text -Name 'E31_psexec.txt' -Text $psOut | Out-Null
