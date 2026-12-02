@@ -63,22 +63,6 @@ if ($policies) {
 }
 
 Write-Step 'Утилиты стенда'
-function Check-Tool {
-    param([string]$Path, [string]$Label)
-    if (-not $Path) {
-        Add-Info ('  [НЕТ ] ' + $Label + ' : (путь не задан)')
-        return $false
-    }
-    if (Test-Path -LiteralPath $Path) {
-        $item = Get-Item -LiteralPath $Path
-        $ver = ''
-        try { $ver = ' v' + $item.VersionInfo.FileVersion } catch { }
-        Add-Info ('  [есть] ' + $Label + ' : ' + $Path + $ver)
-        return $true
-    }
-    Add-Info ('  [НЕТ ] ' + $Label + ' : ' + $Path)
-    return $false
-}
 
 $mkDir = $null
 try { $mkDir = Get-MkzDir } catch { }

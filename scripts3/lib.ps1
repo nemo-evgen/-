@@ -306,6 +306,37 @@ function Get-RefreshPolicyPath {
 }
 
 <#
+    Проверка наличия утилиты. Если путь пустой или файл не найден — спрашивает
+    у пользователя действительный путь (интерактивно), чтобы этап 0 не падал
+    и не пропускал нужные утилиты молча.
+#>
+function Check-Tool {
+    param([string]$Path, [string]$Label)
+    $checked = $Path
+    if (-not $checked -or -not (Test-Path -LiteralPath $checked)) {
+        Write-Host ''
+        Write-Host ('Утилита не найдена: ' + $Label) -ForegroundColor Yellow
+        if ($checked) { Write-Host ('  ожидался путь: ' + $checked) -ForegroundColor DarkYellow }
+        Write-Host '  укажите полный путь к файлу (Enter — пропустить):' -ForegroundColor Yellow
+        $inp = (Read-Host).Trim()
+        if ($inp) { $checked = $inp }
+        else {
+            Add-Info ('  [НЕТ ] ' + $Label + ' : пропущено пользователем')
+            return $false
+        }
+    }
+    if (Test-Path -LiteralPath $checked) {
+        $item = Get-Item -LiteralPath $checked
+        $ver = ''
+        try { $ver = ' v' + $item.VersionInfo.FileVersion } catch { }
+        Add-Info ('  [есть] ' + $Label + ' : ' + $checked + $ver)
+        return $true
+    }
+    Add-Info ('  [НЕТ ] ' + $Label + ' : ' + $checked)
+    return $false
+}
+
+<#
     Запуск инструмента MKZ с командами в одном окне консоли (вывод виден на снимке).
     Пример: Invoke-Mkz -Commands '!+'
 #>
