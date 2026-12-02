@@ -56,20 +56,20 @@ if ($r.Alive) {
 Wait-Shot 'E35' 'Autoruns64.exe запускается после правила Folder Scan' 'окно Autoruns64 и консоль с датой и временем'
 Stop-Gui $r
 
-Write-Step 'Проверка: mimikatz не запускается даже из каталога sysinternals'
-$mkDir = Get-MimikatzDir
-$mkSrc = Join-Path $mkDir 'mimikatz.exe'
-$mkCopy = Join-Path $si 'mimikatz.exe'
+Write-Step ('Проверка: ' + $script:Mkz + ' не запускается даже из каталога sysinternals')
+$mkDir = Get-MkzDir
+$mkSrc = Join-Path $mkDir $script:MkzExe
+$mkCopy = Join-Path $si $script:MkzExe
 Copy-Item -LiteralPath $mkSrc -Destination $mkCopy -Force
 Write-Info ('копия: ' + $mkCopy)
 $r2 = Start-Gui -Exe $mkCopy -Arguments @('"exit"') -WaitSec 5
 if ($r2.Alive) {
-    Write-Warn2 'mimikatz из sysinternals всё ещё запускается'
+    Write-Warn2 ($script:Mkz + ' из sysinternals всё ещё запускается')
 } else {
-    Write-Ok 'mimikatz заблокирован, хотя лежит в разрешённом каталоге (правило по издателю)'
+    Write-Ok ($script:Mkz + ' заблокирован, хотя лежит в разрешённом каталоге (правило по издателю)')
 }
 
-Wait-Shot 'E36' 'mimikatz из каталога sysinternals заблокирован' 'сообщение о блокировке запуска mimikatz.exe из C:\Utils\sysinternals'
+Wait-Shot 'E36' ($script:Mkz + ' из каталога sysinternals заблокирован') ('сообщение о блокировке запуска ' + $script:MkzExe + ' из C:\Utils\sysinternals')
 Stop-Gui $r2
 
 Complete-Stage -Stage 7

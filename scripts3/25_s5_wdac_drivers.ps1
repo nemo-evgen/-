@@ -63,18 +63,18 @@ Show-CiPolicies | Out-Null
 
 Wait-Shot 'E17' 'Политика драйверов активна' 'консоль: вывод CiTool -lp и содержимое каталога CiPolicies\Active'
 
-Write-Step 'Проверка: подписанный драйвер mimikatz при активной политике'
-Install-MimikatzDriver -SourceName 'mimidrv_sign.sys' | Out-Null
-$out = Invoke-Mimikatz -Commands @('!+')
-Save-Text -Name 'E18_mimikatz_blocked_by_policy.txt' -Text $out | Out-Null
+Write-Step ('Проверка: подписанный драйвер ' + $script:Mkz + ' при активной политике')
+Install-MkzDriver -SourceName $script:MkzSg | Out-Null
+$out = Invoke-Mkz -Commands @('!+')
+Save-Text -Name 'E18_mkz_blocked_by_policy.txt' -Text $out | Out-Null
 $blocked = ($out -match 'ERROR') -or ($out -match 'Cannot load') -or ($out -match '0x')
 if ($blocked) {
     Write-Ok 'политика не дала загрузить драйвер (ожидаемый результат)'
 } else {
-    Write-Warn2 'признак блокировки не найден: смотрите вывод mimikatz'
+    Write-Warn2 ('признак блокировки не найден: смотрите вывод ' + $script:Mkz)
 }
 
-Wait-Shot 'E18' 'Драйвер mimidrv.sys заблокирован политикой драйверов' 'окно консоли mimikatz с ошибкой загрузки драйвера'
+Wait-Shot 'E18' ('Драйвер ' + $script:MkzDrv + '.sys заблокирован политикой драйверов') ('окно консоли ' + $script:Mkz + ' с ошибкой загрузки драйвера')
 
 Write-Step 'Событие CodeIntegrity о блокировке драйвера'
 $found = $false

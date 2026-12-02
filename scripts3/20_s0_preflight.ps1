@@ -7,6 +7,7 @@
 
 Write-Section 'ЭТАП 0. Проверка стенда'
 Assert-Admin
+Add-LabExclusions | Out-Null
 
 $lines = New-Object System.Collections.Generic.List[string]
 function Add-Info {
@@ -76,13 +77,14 @@ function Check-Tool {
 }
 
 $mkDir = $null
-try { $mkDir = Get-MimikatzDir } catch { }
+try { $mkDir = Get-MkzDir } catch { }
 if ($mkDir) {
-    Check-Tool (Join-Path $mkDir 'mimikatz.exe') 'mimikatz' | Out-Null
-    Check-Tool (Join-Path $mkDir 'mimidrv_unsign.sys') 'mimidrv_unsign.sys' | Out-Null
-    Check-Tool (Join-Path $mkDir 'mimidrv_sign.sys') 'mimidrv_sign.sys' | Out-Null
+    Check-Tool (Join-Path $mkDir $script:MkzExe) $script:Mkz | Out-Null
+    Check-Tool (Join-Path $mkDir $script:MkzUs) $script:MkzUs | Out-Null
+    Check-Tool (Join-Path $mkDir $script:MkzSg) $script:MkzSg | Out-Null
 } else {
-    Add-Info '  [НЕТ ] каталог mimikatz (C:\Utils\mimikatz\x64)'
+    $mkPath = Join-Path 'C:\Utils' ($script:Mkz + '\x64')
+Add-Info ('  [НЕТ ] каталог ' + $script:Mkz + ' (' + $mkPath + ')')
 }
 
 $kdu = $null

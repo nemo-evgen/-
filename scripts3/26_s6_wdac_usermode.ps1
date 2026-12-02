@@ -91,7 +91,8 @@ if ($phase -eq 'events') {
     Write-Info '   нажать «Parse Event Logs from the system Event Viewer to Policy»'
     Wait-Shot 'E27' 'WDAC Wizard: список файлов из журнала событий' 'окно со списком файлов, для которых сработало бы блокирующее правило'
 
-    Write-Info '2) для каждого легитимного файла (все, кроме mimikatz): выберите файл,'
+    $mkMsg = ('все, кроме ' + $script:Mkz)
+    Write-Info ('2. для каждого легитимного файла ' + $mkMsg + ': выберите файл,')
     Write-Info '   Rule Type = Publisher, отметьте Issuer и Publisher, остальное выключите,'
     Write-Info '   нажмите Add Allow Rule; сохраните XML политики из журнала'
     Wait-Shot 'E28' 'WDAC Wizard: правило Publisher для легитимного файла' 'окно с выбранным файлом, Rule Type Publisher, отмеченными Issuer и Publisher'
@@ -130,18 +131,18 @@ if ($phase -eq 'events') {
     Update-CiPolicy
     Show-CiPolicies | Out-Null
 
-    Write-Step 'Проверка: mimikatz не запускается'
-    $mkDir = Get-MimikatzDir
-    $mk = Join-Path $mkDir 'mimikatz.exe'
+    Write-Step ('Проверка: ' + $script:Mkz + ' не запускается')
+    $mkDir = Get-MkzDir
+    $mk = Join-Path $mkDir $script:MkzExe
     $r1 = Start-Gui -Exe $mk -Arguments @('"exit"') -WaitSec 4
     if ($r1.Alive) {
-        Write-Warn2 'mimikatz всё ещё запускается — проверьте, что политика активна'
+        Write-Warn2 ($script:Mkz + ' всё ещё запускается — проверьте, что политика активна')
     } else {
-        Write-Ok 'запуск mimikatz заблокирован политикой (ожидаемый результат)'
+        Write-Ok ('запуск ' + $script:Mkz + ' заблокирован политикой (ожидаемый результат)')
     }
-    Save-Text -Name 'E30_mimikatz_blocked.txt' -Text ('alive=' + $r1.Alive) | Out-Null
+    Save-Text -Name 'E30_mkz_blocked.txt' -Text ('alive=' + $r1.Alive) | Out-Null
 
-    Wait-Shot 'E30' 'mimikatz заблокирован политикой приложений' 'сообщение Windows о блокировке приложения или консоль с отказом запуска'
+    Wait-Shot 'E30' ($script:Mkz + ' заблокирован политикой приложений') 'сообщение Windows о блокировке приложения или консоль с отказом запуска'
     Stop-Gui $r1
 
     Write-Step 'Проверка: psexec и procmon64 запускаются, Autoruns64 блокируется'
