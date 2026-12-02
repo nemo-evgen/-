@@ -47,7 +47,7 @@ if (-not (Test-Path -LiteralPath $xmlPath)) {
         Write-Host ('Файл ' + $xmlPath + ' не найден.') -ForegroundColor Yellow
         Write-Host '  Enter — проверить снова; путь к другому XML — использовать его; Q — прервать:' -ForegroundColor Yellow
         $ans = Read-Host
-        if ($ans -eq 'Q' -or $ans -eq 'q') { throw 'XML политики драйверов не сохранён' }
+        if ($ans -eq 'Q' -or $ans -eq 'q') { Write-Warn2 'пропуск Этапа 5: нет XML политики драйверов (WDAC Wizard не найден)' ; Complete-Stage -Stage 5 ; return }
         if ($ans -and (Test-Path -LiteralPath $ans)) {
             Copy-Item -LiteralPath $ans -Destination $xmlPath -Force
         }

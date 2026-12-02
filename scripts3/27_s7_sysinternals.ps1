@@ -34,7 +34,7 @@ while (-not (Test-Path -LiteralPath $finalXml)) {
     Write-Host ('Файл ' + $finalXml + ' не найден.') -ForegroundColor Yellow
     Write-Host '  Enter — проверить снова; путь к другому XML — использовать его; Q — прервать:' -ForegroundColor Yellow
     $ans = Read-Host
-    if ($ans -eq 'Q' -or $ans -eq 'q') { throw 'итоговая политика с правилом Folder Scan не сохранена' }
+    if ($ans -eq 'Q' -or $ans -eq 'q') { Write-Warn2 'пропуск Этапа 7: нет итоговой политики с правилом Folder Scan (WDAC Wizard не найден)' ; Complete-Stage -Stage 7 ; return }
     if ($ans -and (Test-Path -LiteralPath $ans)) { Copy-Item -LiteralPath $ans -Destination $finalXml -Force }
     $tries++
     if ($tries -gt 20) { throw 'итоговая политика так и не появилась' }

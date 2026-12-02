@@ -45,7 +45,7 @@ if ($phase -eq 'policy') {
             Write-Host ('Файл ' + $xmlPath + ' не найден.') -ForegroundColor Yellow
             Write-Host '  Enter — проверить снова; путь к другому XML — использовать его; Q — прервать:' -ForegroundColor Yellow
             $ans = Read-Host
-            if ($ans -eq 'Q' -or $ans -eq 'q') { throw 'XML политики приложений не сохранён' }
+            if ($ans -eq 'Q' -or $ans -eq 'q') { Write-Warn2 'пропуск Этапа 6: нет XML политики приложений (WDAC Wizard не найден)' ; Complete-Stage -Stage 6 ; return }
             if ($ans -and (Test-Path -LiteralPath $ans)) { Copy-Item -LiteralPath $ans -Destination $xmlPath -Force }
             $tries++
             if ($tries -gt 20) { throw 'XML политики приложений так и не появился' }

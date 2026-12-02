@@ -80,7 +80,7 @@ if ($cfgAvailable -and (Test-Path -LiteralPath $driverXml) -and $blockedFile) {
         Write-Host ''
         Write-Host ('Файл ' + $finalXml + ' не найден. Enter — проверить; путь к XML — использовать; Q — прервать:') -ForegroundColor Yellow
         $ans = Read-Host
-        if ($ans -eq 'Q' -or $ans -eq 'q') { throw 'итоговая политика драйверов не сохранена' }
+        if ($ans -eq 'Q' -or $ans -eq 'q') { Write-Warn2 'пропуск Этапа 8: нет итоговой политики драйверов (WDAC Wizard / ConfigCI не найдены)' ; Complete-Stage -Stage 8 ; return }
         if ($ans -and (Test-Path -LiteralPath $ans)) { Copy-Item -LiteralPath $ans -Destination $finalXml -Force }
         $tries++
         if ($tries -gt 20) { throw 'итоговая политика драйверов так и не появилась' }
