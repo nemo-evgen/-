@@ -65,6 +65,10 @@ if ($policies) {
 Write-Step 'Утилиты стенда'
 function Check-Tool {
     param([string]$Path, [string]$Label)
+    if (-not $Path) {
+        Add-Info ('  [НЕТ ] ' + $Label + ' : (путь не задан)')
+        return $false
+    }
     if (Test-Path -LiteralPath $Path) {
         $item = Get-Item -LiteralPath $Path
         $ver = ''
@@ -84,7 +88,7 @@ if ($mkDir) {
     Check-Tool (Join-Path $mkDir $script:MkzSg) $script:MkzSg | Out-Null
 } else {
     $mkPath = Join-Path 'C:\Utils' ($script:Mkz + '\x64')
-Add-Info ('  [НЕТ ] каталог ' + $script:Mkz + ' (' + $mkPath + ')')
+    Add-Info ('  [НЕТ ] каталог ' + $script:Mkz + ' (' + $mkPath + ')')
 }
 
 $kdu = $null
