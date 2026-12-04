@@ -9,8 +9,13 @@ from docx.enum.section import WD_SECTION
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-BASE=Path('/home/user/lr6'); UP=Path('/home/user/uploads')
+BASE=Path(__file__).resolve().parent
 DOC=BASE/'Отчёт_ЛР6_нелинейный_локатор.docx'
+# Снимки стенда: сначала ищем рядом со скриптом (переименованные файлы),
+# иначе — в uploads/ рядом с папкой скрипта.
+_SHOTS=[BASE/'screenshot_CW_10_metok.png', BASE/'screenshot_CW_26_metok.png']
+_UP=BASE/'uploads'
+_SHOTS+= [_UP/'image-2.png', _UP/'image-3.png']
 # Inputs from manual
 c=3e8; f0=900e6
 Gtx=10**(6/10); G2=10**(6/10); G3=10**(5/10); K=1e-4
@@ -198,7 +203,7 @@ clusters=[
 table(['Область','Наблюдавшиеся метки','Представитель / признак','Интерпретация'],clusters,fontsize=8)
 para('Явные точки с 3f≥2f: M13 (1,94; 3,54 м; −58,8/−58,6 дБм) и M26 (0,43; 2,94 м; −56,0/−55,0 дБм). Они не включены в список кандидатов на закладку. Пограничные точки M11, M12 и M24 требуют перепроверки, поскольку Δ составляет соответственно +2,4; +0,7 и +3,4 дБ.')
 heading('Снимки пользовательского CW-прохождения',2)
-for path,label in [(UP/'image-2.png','Рисунок 2 — первый снимок CW-прохождения, около 10 меток.'),(UP/'image-3.png','Рисунок 3 — повторный CW-проход, около 26 меток.')]:
+for path,label in [(_SHOTS[0],'Рисунок 2 — первый снимок CW-прохождения, около 10 меток.'),(_SHOTS[1],'Рисунок 3 — повторный CW-проход, около 26 меток.')]:
     if path.exists():
         p=doc.add_paragraph();p.alignment=WD_ALIGN_PARAGRAPH.CENTER;p.add_run().add_picture(str(path),width=Cm(15.2));caption(label)
 pagebreak()

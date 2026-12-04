@@ -1,8 +1,11 @@
 import math
+from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+
+BASE = Path(__file__).resolve().parent
 
 plt.rcParams['font.family'] = 'DejaVu Sans'
 plt.rcParams['axes.unicode_minus'] = False
@@ -34,6 +37,6 @@ for name, Pi, tag in [('Непрерывный режим (CW), P = 4 Вт', 4.0
     ax.grid(True, alpha=0.4)
     ax.legend(loc='lower left', fontsize=8)
     fig.tight_layout()
-    out = f'/home/user/lr6/графики_теория_{tag}.png'
+    out = BASE / f'графики_теория_{tag}.png'
     fig.savefig(out); plt.close(fig)
     print('saved', out)
