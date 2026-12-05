@@ -266,7 +266,57 @@ def make_plots(rows_by_mode, base):
         plt.close(fig)
         made.append(fn)
         print(f'   график сохранён: {fn.name}')
+    made.append(make_combined_plot(rows_by_mode, base))
     return made
+
+
+def make_combined_plot(rows_by_mode, base):
+    """Обе серии (CW и импульсный режим) на одном графике — как требует
+    методичка (п. 6–7: «Нанести зависимости на один график»)."""
+    from pathlib import Path
+    base = Path(base)
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(figsize=(9.5, 5.2))
+    styles = {'CW, 4 Вт': ('#24466b', 'o', '-'), 'Импульс, 240 Вт': ('#b3541e', 's', '--')}
+    drawn = False
+    for label, (rows, fits) in rows_by_mode.items():
+        if not rows:
+            continue
+        color, marker, ls = styles.get(label, ('#444444', 'o', '-'))
+        for harmonic in (2, 3):
+            fit = fits.get(harmonic)
+            if not fit:
+                continue
+            key = 'L2f' if harmonic == 2 else 'L3f'
+            lev = [corrected_level(r[key], r.get('sens'), SENS_REF)
+                   for r in rows if r.get(key) is not None]
+            ds = [r['R'] for r in rows if r.get(key) is not None]
+            ax.plot(ds, lev, marker, color=color, ms=7, ls='none',
+                    label=f'{label.split(",")[0]} {harmonic}f — эксперимент')
+            dmin, dmax = min(ds), max(ds)
+            span = max(dmax - dmin, 0.05)
+            grid = [dmin - 0.02 * span + i * (span * 1.06 / 60) for i in range(61)]
+            curve = [fit['C_fit'] - fit['k_expected'] * math.log10(d + fit['h_fit'])
+                     for d in grid if d + fit['h_fit'] > 0]
+            ax.plot([d for d in grid if d + fit['h_fit'] > 0], curve, ls,
+                    color=color, lw=1.3,
+                    label=f'{label.split(",")[0]} {harmonic}f — подгонка')
+            drawn = True
+    if not drawn:
+        plt.close(fig)
+        return None
+    ax.set_xlabel('Отход антенны от стены d, м   (   R = d + h   )')
+    ax.set_ylabel('Уровень, дБм')
+    ax.set_title('Зависимость уровней гармоник от расстояния — оба режима излучения', fontsize=11)
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8, ncol=2)
+    fn = base / 'графики_L_R_оба_режима.png'
+    fig.savefig(fn, dpi=180, bbox_inches='tight')
+    plt.close(fig)
+    print(f'   график сохранён: {fn.name}')
+    return fn
 
 
 def main():
