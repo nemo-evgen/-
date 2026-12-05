@@ -257,6 +257,7 @@ plt.tight_layout(); diagram=BASE/'Схема_нелинейного_локато
 
 # docx setup
 doc=Document(); sec=doc.sections[0]
+sec.page_width=Cm(21.0); sec.page_height=Cm(29.7)          # формат A4 — как в PDF
 sec.top_margin=Cm(1.1); sec.bottom_margin=Cm(0.9); sec.left_margin=Cm(1.8); sec.right_margin=Cm(1.3)
 styles=doc.styles
 for stylename in ['Normal','Body Text']:
