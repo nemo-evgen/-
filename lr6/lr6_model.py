@@ -57,6 +57,45 @@ def w_to_dbm(power_w):
 
 
 # --- приведение показания к опорной чувствительности -------------------------
+# Калибровка поправки на чувствительность по контрольной точке стенда.
+# Заполняется автоматически из lr6/sens_control.csv (одна метка, 40 дБ и
+# 30 дБ). Пока точка не измерена, поправка не применяется и все приведённые
+# в отчёте метки сняты при 40 дБ, то есть поправка равна нулю.
+SENS_CALIB = None          # (sens_ref, level_ref, sens_other, level_other)
+
+
+def set_sens_calibration(sens_ref, level_ref, sens_other, level_other):
+    """Задать контрольную точку: показание одной метки при двух чувствительностях.
+
+    Из неё вычисляется коэффициент пересчёта: на сколько дБ меняется
+    показание при изменении чувствительности на 1 дБ.
+    """
+    global SENS_CALIB
+    if sens_other is None or level_other is None:
+        SENS_CALIB = None
+        return None
+    dsens = sens_ref - sens_other
+    if abs(dsens) < 1e-9:
+        SENS_CALIB = None
+        return None
+    SENS_CALIB = (sens_ref, level_ref, sens_other, level_other)
+    return (level_ref - level_other) / dsens
+
+
+def sens_calibration_slope(sens_ref=SENS_REF):
+    """Коэффициент пересчёта, дБ показания на 1 дБ чувствительности.
+
+    Возвращает None, если контрольная точка не измерена.
+    """
+    if SENS_CALIB is None:
+        return None
+    s_ref, l_ref, s_other, l_other = SENS_CALIB
+    dsens = s_ref - s_other
+    if abs(dsens) < 1e-9:
+        return None
+    return (l_ref - l_other) / dsens
+
+
 def corrected_level(level, sens, sens_ref=SENS_REF):
     """Привести показание приёмника к опорной чувствительности 40 дБ.
 
@@ -67,13 +106,20 @@ def corrected_level(level, sens, sens_ref=SENS_REF):
 
         L(40 дБ) = L(показание) + (40 − S).
 
-    ЗНАК И ВЕЛИЧИНУ СДВИГА ОБЯЗАТЕЛЬНО ПОДТВЕРЖДАЕТ контрольная точка на
-    стенде (одна метка, 40 дБ и 30 дБ). Все метки, приведённые в отчёте,
-    сняты при 40 дБ, поэтому на них поправка равна нулю.
+    Если контрольная точка измерена (см. set_sens_calibration), вместо
+    единичного коэффициента используется измеренный: L(40 дБ) =
+    L(показание) + (40 − S)·k, где k = ΔL/ΔS по контрольной точке.
+
+    ЗНАК И ВЕЛИЧИНУ СДВИГА ПОДТВЕРЖДАЕТ контрольная точка на стенде
+    (одна метка, 40 дБ и 30 дБ). Все метки, приведённые в отчёте до её
+    измерения, сняты при 40 дБ, поэтому на них поправка равна нулю.
     """
     if sens is None:
         sens = sens_ref
-    return level + (sens_ref - sens)
+    slope = sens_calibration_slope(sens_ref)
+    if slope is None:
+        slope = 1.0
+    return level + (sens_ref - sens) * slope
 
 
 def sens_shift_db(level_at_40, level_at_other, sens_other):
