@@ -148,6 +148,28 @@ def cell_fill(cell):
     return colors.HexColor('#' + fill)
 
 
+def table_has_borders(tbl):
+    """Есть ли у таблицы явные границы.
+
+    Таблицы-подложки для парных иллюстраций в create_report.py имеют
+    tblBorders=none — для них рамку рисовать нельзя.
+    """
+    tblPr = tbl._tbl.tblPr
+    if tblPr is None:
+        return True
+    borders = tblPr.find(qn('w:tblBorders'))
+    if borders is None:
+        return True
+    edges = list(borders)
+    if not edges:
+        return True
+    for edge in edges:
+        val = edge.get(qn('w:val'))
+        if val not in ('none', 'nil'):
+            return True
+    return False
+
+
 def build_table(tbl, doc, avail_width):
     """Собирает таблицу reportlab из таблицы python-docx.
 
@@ -219,8 +241,11 @@ def build_table(tbl, doc, avail_width):
                         new_cell.append(item)
                 row[c] = new_cell
     t = Table(data, colWidths=col_w, repeatRows=1)
-    style = [
-        ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#7F7F7F')),
+    style = []
+    if table_has_borders(tbl):
+        style.append(
+            ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#7F7F7F')))
+    style += [
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
         ('LEFTPADDING', (0, 0), (-1, -1), 2),

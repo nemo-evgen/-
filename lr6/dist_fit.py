@@ -214,7 +214,7 @@ def analyse(rows, label, p_izl, out_rows, point_rows):
     return out_rows
 
 
-def make_plots(rows_by_mode, base):
+def make_plots(rows_by_mode, base, pulse_prediction=None, pulse_point=None):
     from pathlib import Path
     base = Path(base)
     """Графики L(R): эксперимент, подгонка и теория со справочной σ."""
@@ -266,13 +266,21 @@ def make_plots(rows_by_mode, base):
         plt.close(fig)
         made.append(fn)
         print(f'   график сохранён: {fn.name}')
-    made.append(make_combined_plot(rows_by_mode, base))
+    made.append(make_combined_plot(rows_by_mode, base,
+                                   pulse_prediction=pulse_prediction,
+                                   pulse_point=pulse_point))
     return made
 
 
-def make_combined_plot(rows_by_mode, base):
+def make_combined_plot(rows_by_mode, base, pulse_prediction=None, pulse_point=None):
     """Обе серии (CW и импульсный режим) на одном графике — как требует
-    методичка (п. 6–7: «Нанести зависимости на один график»)."""
+    методичка (п. 6–7: «Нанести зависимости на один график»).
+
+    pulse_prediction — расчётные уровни импульсного режима, полученные
+    переносом измеренной CW-кривой (прямая серия в импульсном режиме
+    ещё не измерена); pulse_point — единственная прямая точка импульсного
+    режима на цели, взятой в серии по расстоянию.
+    """
     from pathlib import Path
     base = Path(base)
     import matplotlib
@@ -304,6 +312,25 @@ def make_combined_plot(rows_by_mode, base):
                     color=color, lw=1.3,
                     label=f'{label.split(",")[0]} {harmonic}f — подгонка')
             drawn = True
+    # расчётная кривая импульсного режима (перенос измеренной CW-кривой)
+    if pulse_prediction:
+        for harmonic, color in ((2, '#b3541e'), (3, '#7a4a2a')):
+            key = 'L2f' if harmonic == 2 else 'L3f'
+            pts = [(p['R'], p[key]) for p in pulse_prediction if p.get(key) is not None]
+            if not pts:
+                continue
+            ax.plot([p[0] for p in pts], [p[1] for p in pts], '^',
+                    color=color, ms=8, ls='none',
+                    label=f'импульс {harmonic}f — расчёт по измеренной CW-кривой')
+    # прямая точка импульсного режима на цели серии по расстоянию
+    if pulse_point:
+        for harmonic, color in ((2, '#b3541e'), (3, '#7a4a2a')):
+            key = 'L2f' if harmonic == 2 else 'L3f'
+            if pulse_point.get(key) is None:
+                continue
+            ax.plot([pulse_point['d']], [pulse_point[key]], 's',
+                    color=color, ms=9, mfc='none', mew=2,
+                    label=f'импульс {harmonic}f — прямое измерение, {pulse_point["mark"]}')
     if not drawn:
         plt.close(fig)
         return None

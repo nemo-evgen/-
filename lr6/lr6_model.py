@@ -62,6 +62,20 @@ def w_to_dbm(power_w):
 # 30 дБ). Пока точка не измерена, поправка не применяется и все приведённые
 # в отчёте метки сняты при 40 дБ, то есть поправка равна нулю.
 SENS_CALIB = None          # (sens_ref, level_ref, sens_other, level_other)
+SENS_SLOPE = None          # измеренный коэффициент k = ΔL/ΔS, дБ/дБ
+
+
+def set_sens_slope(slope):
+    """Задать измеренный коэффициент пересчёта k = ΔL/ΔS.
+
+    k — число дБ, на которое меняется показание приёмника при изменении
+    его чувствительности на 1 дБ. Методичка (с. 85) реализует чувствительность
+    как входной аттенюатор, то есть k = 1; измеренное значение уточняет
+    модель по контрольной точке стенда.
+    """
+    global SENS_SLOPE
+    SENS_SLOPE = slope
+    return slope
 
 
 def set_sens_calibration(sens_ref, level_ref, sens_other, level_other):
@@ -87,6 +101,8 @@ def sens_calibration_slope(sens_ref=SENS_REF):
 
     Возвращает None, если контрольная точка не измерена.
     """
+    if SENS_SLOPE is not None:
+        return SENS_SLOPE
     if SENS_CALIB is None:
         return None
     s_ref, l_ref, s_other, l_other = SENS_CALIB
