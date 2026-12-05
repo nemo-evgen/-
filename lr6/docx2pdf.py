@@ -102,15 +102,15 @@ def para_style(paragraph, doc):
         return style_for('title', 18, bold=True, align=TA_CENTER,
                          space_before=6, space_after=8)
     if name == 'Heading 1':
-        return style_for('h1', 14, bold=True, align=TA_LEFT,
-                         space_before=9, space_after=5)
+        return style_for('h1', 12.5, bold=True, align=TA_LEFT,
+                         space_before=7, space_after=3)
     if name == 'Heading 2':
-        return style_for('h2', 12, bold=True, align=TA_LEFT,
-                         space_before=7, space_after=4)
+        return style_for('h2', 11, bold=True, align=TA_LEFT,
+                         space_before=5, space_after=2)
     if name == 'Heading 3':
-        return style_for('h3', 11, bold=True, align=TA_LEFT,
-                         space_before=6, space_after=3)
-    return style_for('body', 11, align=align, space_after=4, leading=12.6)
+        return style_for('h3', 10.5, bold=True, align=TA_LEFT,
+                         space_before=4, space_after=2)
+    return style_for('body', 10, align=align, space_after=2.5, leading=11.0)
 
 
 def para_size(paragraph, doc):
@@ -122,12 +122,12 @@ def para_size(paragraph, doc):
     if name == 'Title':
         return 18
     if name == 'Heading 1':
-        return 14
+        return 12.5
     if name == 'Heading 2':
-        return 12
-    if name == 'Heading 3':
         return 11
-    return 11
+    if name == 'Heading 3':
+        return 10.5
+    return 10
 
 
 def has_page_break(paragraph):
@@ -149,7 +149,11 @@ def cell_fill(cell):
 
 
 def build_table(tbl, doc, avail_width):
-    """Собирает таблицу reportlab из таблицы python-docx."""
+    """Собирает таблицу reportlab из таблицы python-docx.
+
+    Ячейка может содержать встроенное изображение (парные иллюстрации
+    рядом): такие ячейки собираются как стек [Image, Paragraph].
+    """
     data = []
     widths = []
     for row in tbl.rows:
@@ -158,6 +162,10 @@ def build_table(tbl, doc, avail_width):
             chunks = []
             for paragraph in cell.paragraphs:
                 text = ''.join(run_markup(r) for r in paragraph.runs)
+                images = image_story(paragraph, doc, avail_width)
+                if images:
+                    for img_path in images:
+                        chunks.append(img_path)
                 if not text.strip():
                     continue
                 size = 9
@@ -172,7 +180,7 @@ def build_table(tbl, doc, avail_width):
                     leading=size * 1.2)))
             if not chunks:
                 chunks = [Paragraph('', style_for('cell', 9))]
-            line.append(chunks[0] if len(chunks) == 1 else chunks[0])
+            line.append(chunks[0] if len(chunks) == 1 else chunks)
             widths.append(cell.width)
         data.append(line)
     ncols = len(tbl.columns)
@@ -191,6 +199,25 @@ def build_table(tbl, doc, avail_width):
         col_w = [w * avail_width / total for w in col_w]
     elif total < avail_width:
         col_w = [w + (avail_width - total) / ncols for w in col_w]
+    # изображения внутри ячеек: подгоняем под ширину колонки
+    for r, row in enumerate(data):
+        for c, cell_data in enumerate(row):
+            if isinstance(cell_data, list):
+                new_cell = []
+                for item in cell_data:
+                    if isinstance(item, str):
+                        try:
+                            from PIL import Image as PILImage
+                            with PILImage.open(item) as im:
+                                iw, ih = im.size
+                        except Exception:               # noqa: BLE001
+                            iw, ih = 1600, 1000
+                        w = col_w[c] if c < len(col_w) else avail_width
+                        h = w * ih / iw
+                        new_cell.append(Image(item, width=w, height=h))
+                    else:
+                        new_cell.append(item)
+                row[c] = new_cell
     t = Table(data, colWidths=col_w, repeatRows=1)
     style = [
         ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#7F7F7F')),
@@ -308,7 +335,7 @@ def build(docx_path, pdf_path):
             size = para_size(paragraph, doc)
             st = para_style(paragraph, doc)
             st.fontSize = size
-            st.leading = size * 1.22
+            st.leading = size * 1.15
             # полужирный/курсив внутри абзаца задаётся разметкой run_markup
             if paragraph.alignment is None:
                 st.alignment = TA_LEFT
@@ -335,9 +362,12 @@ def build(docx_path, pdf_path):
             story.append(Spacer(1, 6))
 
     pdf.build(story)
-    for tmp in tmp_images:
+    # временные файлы извлечённых изображений (в т.ч. из ячеек таблиц)
+    for tmp in set(tmp_images) | {
+            f for f in os.listdir(BASE) if f.startswith('_tmp_img_')}:
+        path = tmp if os.path.isabs(tmp) else os.path.join(BASE, tmp)
         try:
-            os.remove(tmp)
+            os.remove(path)
         except OSError:
             pass
     return pdf_path
