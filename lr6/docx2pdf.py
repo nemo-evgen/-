@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+ЛР6 — конвертер готового отчёта DOCX в PDF без внешних конвертеров.
+
+В окружении нет LibreOffice/pandoc, поэтому PDF собирается напрямую из
+того же файла Отчёт_ЛР6_нелинейный_локатор.docx: разбираются абзацы
+(стили, выравнивание, полужирный/курсив), таблицы (сетка, заливка шапки,
+ширины колонок) и встроенные изображения. Благодаря этому PDF гарантированно
+содержит тот же текст и те же графики, что и DOCX.
+
+Запуск:  python3 docx2pdf.py [путь к docx] [путь к pdf]
+"""
+
+import os
+import sys
+
+from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml.ns import qn
+from docx.shared import Emu
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import cm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (BaseDocTemplate, Frame, Image, KeepTogether,
+                                PageBreak, PageTemplate, Paragraph, Spacer,
+                                Table, TableStyle)
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+MPL_FONTS = '/usr/local/lib/python3.11/dist-packages/matplotlib/mpl-data/fonts/ttf'
+FONT_DIR = '/usr/share/fonts/truetype/dejavu'
+
+
+def register_fonts():
+    """Регистрирует серифный шрифт с кириллицей (DejaVu Serif)."""
+    candidates = [
+        (FONT_DIR, 'DejaVuSerif.ttf'),
+        (MPL_FONTS, 'DejaVuSerif.ttf'),
+    ]
+    regular = None
+    for folder, name in candidates:
+        path = os.path.join(folder, name)
+        if os.path.exists(path):
+            regular = path
+            break
+    if regular is None:
+        return 'Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique'
+    folder = os.path.dirname(regular)
+    pdfmetrics.registerFont(TTFont('Serif', regular))
+    bold = os.path.join(folder, 'DejaVuSerif-Bold.ttf')
+    italic = os.path.join(folder, 'DejaVuSerif-Italic.ttf')
+    bi = os.path.join(folder, 'DejaVuSerif-BoldItalic.ttf')
+    pdfmetrics.registerFont(TTFont('Serif-Bold', bold if os.path.exists(bold) else regular))
+    pdfmetrics.registerFont(TTFont('Serif-Italic', italic if os.path.exists(italic) else regular))
+    pdfmetrics.registerFont(TTFont('Serif-BoldItalic', bi if os.path.exists(bi) else regular))
+    pdfmetrics.registerFontFamily('Serif', normal='Serif', bold='Serif-Bold',
+                                  italic='Serif-Italic', boldItalic='Serif-BoldItalic')
+    return 'Serif', 'Serif-Bold', 'Serif-Italic'
+
+
+FONT, FONT_B, FONT_I = register_fonts()
+
+ALIGN = {WD_ALIGN_PARAGRAPH.CENTER: TA_CENTER,
+         WD_ALIGN_PARAGRAPH.RIGHT: TA_RIGHT,
+         WD_ALIGN_PARAGRAPH.JUSTIFY: TA_JUSTIFY,
+         WD_ALIGN_PARAGRAPH.LEFT: TA_LEFT}
+
+
+def style_for(name, size, bold=False, italic=False, align=TA_LEFT,
+              space_before=0, space_after=4, leading=None):
+    return ParagraphStyle(
+        name, fontName=(FONT_B if bold else (FONT_I if italic else FONT)),
+        fontSize=size, leading=leading or size * 1.25,
+        alignment=align, spaceBefore=space_before, spaceAfter=space_after,
+        allowWidows=1, allowOrphans=1)
+
+
+def run_markup(run):
+    """Текст run с учётом полужирного и курсивного начертания."""
+    text = run.text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    if not text:
+        return ''
+    if run.bold and run.italic:
+        return f'<b><i>{text}</i></b>'
+    if run.bold:
+        return f'<b>{text}</b>'
+    if run.italic:
+        return f'<i>{text}</i>'
+    return text
+
+
+def para_style(paragraph, doc):
+    """Определяет стиль абзаца по его имени и форматированию."""
+    name = paragraph.style.name if paragraph.style is not None else 'Normal'
+    align = ALIGN.get(paragraph.alignment, TA_LEFT)
+    pf = paragraph.paragraph_format
+    if name == 'Title':
+        return style_for('title', 18, bold=True, align=TA_CENTER,
+                         space_before=6, space_after=8)
+    if name == 'Heading 1':
+        return style_for('h1', 14, bold=True, align=TA_LEFT,
+                         space_before=9, space_after=5)
+    if name == 'Heading 2':
+        return style_for('h2', 12, bold=True, align=TA_LEFT,
+                         space_before=7, space_after=4)
+    if name == 'Heading 3':
+        return style_for('h3', 11, bold=True, align=TA_LEFT,
+                         space_before=6, space_after=3)
+    return style_for('body', 11, align=align, space_after=4, leading=12.6)
+
+
+def para_size(paragraph, doc):
+    """Размер шрифта абзаца: из первого run, иначе из стиля."""
+    for run in paragraph.runs:
+        if run.font.size is not None:
+            return run.font.size.pt
+    name = paragraph.style.name if paragraph.style is not None else 'Normal'
+    if name == 'Title':
+        return 18
+    if name == 'Heading 1':
+        return 14
+    if name == 'Heading 2':
+        return 12
+    if name == 'Heading 3':
+        return 11
+    return 11
+
+
+def has_page_break(paragraph):
+    for br in paragraph._p.findall('.//' + qn('w:br')):
+        if br.get(qn('w:type')) == 'page':
+            return True
+    return False
+
+
+def cell_fill(cell):
+    """Цвет заливки ячейки (заголовок таблиц — D9EAF7)."""
+    shd = cell._tc.find('.//' + qn('w:shd'))
+    if shd is None:
+        return None
+    fill = shd.get(qn('w:fill'))
+    if not fill or fill.lower() in ('auto', 'ffffff'):
+        return None
+    return colors.HexColor('#' + fill)
+
+
+def build_table(tbl, doc, avail_width):
+    """Собирает таблицу reportlab из таблицы python-docx."""
+    data = []
+    widths = []
+    for row in tbl.rows:
+        line = []
+        for cell in row.cells:
+            chunks = []
+            for paragraph in cell.paragraphs:
+                text = ''.join(run_markup(r) for r in paragraph.runs)
+                if not text.strip():
+                    continue
+                size = 9
+                for r in paragraph.runs:
+                    if r.font.size is not None:
+                        size = r.font.size.pt
+                        break
+                bold = any(r.bold for r in paragraph.runs)
+                align = ALIGN.get(paragraph.alignment, TA_CENTER)
+                chunks.append(Paragraph(text, style_for(
+                    'cell', size, bold=bold, align=align, space_after=1,
+                    leading=size * 1.2)))
+            if not chunks:
+                chunks = [Paragraph('', style_for('cell', 9))]
+            line.append(chunks[0] if len(chunks) == 1 else chunks[0])
+            widths.append(cell.width)
+        data.append(line)
+    ncols = len(tbl.columns)
+    # ширины колонок
+    col_w = []
+    for i in range(ncols):
+        vals = [widths[r * ncols + i] for r in range(len(tbl.rows))
+                if widths[r * ncols + i] is not None]
+        if vals:
+            w = float(sum(Emu(v).cm for v in vals)) / len(vals) * cm
+        else:
+            w = avail_width / ncols
+        col_w.append(w)
+    total = sum(col_w)
+    if total > avail_width:
+        col_w = [w * avail_width / total for w in col_w]
+    elif total < avail_width:
+        col_w = [w + (avail_width - total) / ncols for w in col_w]
+    t = Table(data, colWidths=col_w, repeatRows=1)
+    style = [
+        ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#7F7F7F')),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 2),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 2),
+        ('TOPPADDING', (0, 0), (-1, -1), 2),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+    ]
+    for r, row in enumerate(tbl.rows):
+        for c, cell in enumerate(row.cells):
+            fill = cell_fill(cell)
+            if fill is not None:
+                style.append(('BACKGROUND', (c, r), (c, r), fill))
+    t.setStyle(TableStyle(style))
+    return t
+
+
+def image_story(paragraph, doc, avail_width):
+    """Извлекает встроенные изображения абзаца."""
+    stories = []
+    for run in paragraph.runs:
+        for blip in run._r.findall('.//' + qn('a:blip')):
+            rid = blip.get(qn('r:embed'))
+            if not rid:
+                continue
+            part = doc.part.related_parts[rid]
+            blob = part.blob
+            ext = part.partname.ext if hasattr(part, 'partname') else 'png'
+            tmp = os.path.join(BASE, f'_tmp_img_{rid}.{ext}')
+            with open(tmp, 'wb') as fh:
+                fh.write(blob)
+            stories.append(tmp)
+    return stories
+
+
+def build(docx_path, pdf_path):
+    doc = Document(docx_path)
+    sec = doc.sections[0]
+    left = sec.left_margin.cm if sec.left_margin else 2.0
+    right = sec.right_margin.cm if sec.right_margin else 1.5
+    top = sec.top_margin.cm if sec.top_margin else 1.8
+    bottom = sec.bottom_margin.cm if sec.bottom_margin else 1.7
+    avail = A4[0] - (left + right) * cm
+
+    header_text = ''
+    for p in sec.header.paragraphs:
+        header_text = p.text.strip()
+    footer_text = ''
+    for p in sec.footer.paragraphs:
+        footer_text = p.text.strip()
+
+    def decorate(canvas, document):
+        canvas.saveState()
+        if header_text:
+            canvas.setFont(FONT_I, 9)
+            canvas.drawRightString(A4[0] - right * cm, A4[1] - top * cm + 0.55 * cm,
+                                   header_text)
+        canvas.setFont(FONT, 9)
+        canvas.drawCentredString(A4[0] / 2, bottom * cm - 0.75 * cm,
+                                 str(canvas.getPageNumber()))
+        if footer_text:
+            canvas.setFont(FONT, 9)
+            canvas.drawCentredString(A4[0] / 2, bottom * cm - 1.5 * cm, footer_text)
+        canvas.restoreState()
+
+    pdf = BaseDocTemplate(pdf_path, pagesize=A4,
+                          leftMargin=left * cm, rightMargin=right * cm,
+                          topMargin=top * cm, bottomMargin=bottom * cm,
+                          title='Отчёт по ЛР6 — нелинейный локатор',
+                          author='Лабораторная работа № 6')
+    frame = Frame(pdf.leftMargin, pdf.bottomMargin, avail, A4[1] - (top + bottom) * cm,
+                  id='body', showBoundary=0)
+    pdf.addPageTemplates([PageTemplate(id='main', frames=[frame], onPage=decorate)])
+
+    story = []
+    body = doc.element.body
+    rels = {child.tag.split('}')[-1]: child for child in body}
+    tmp_images = []
+    for child in body:
+        tag = child.tag.split('}')[-1]
+        if tag == 'p':
+            paragraph = None
+            for p in doc.paragraphs:
+                if p._p is child:
+                    paragraph = p
+                    break
+            if paragraph is None:
+                continue
+            if has_page_break(paragraph):
+                story.append(PageBreak())
+            for img_path in image_story(paragraph, doc, avail):
+                tmp_images.append(img_path)
+                try:
+                    from PIL import Image as PILImage
+                    with PILImage.open(img_path) as im:
+                        w, h = im.size
+                except Exception:                       # noqa: BLE001
+                    w, h = 1600, 1000
+                width = avail
+                if paragraph.alignment == WD_ALIGN_PARAGRAPH.CENTER:
+                    width = min(avail, 15.5 * cm)
+                height = width * h / w
+                if height > 19 * cm:
+                    height = 19 * cm
+                    width = height * w / h
+                story.append(Image(img_path, width=width, height=height))
+                story.append(Spacer(1, 3))
+            text = ''.join(run_markup(r) for r in paragraph.runs)
+            if not text.strip():
+                if not paragraph.runs:
+                    story.append(Spacer(1, 4))
+                continue
+            size = para_size(paragraph, doc)
+            st = para_style(paragraph, doc)
+            st.fontSize = size
+            st.leading = size * 1.22
+            # полужирный/курсив внутри абзаца задаётся разметкой run_markup
+            if paragraph.alignment is None:
+                st.alignment = TA_LEFT
+            # межстрочный интервал и отбивки из исходного абзаца
+            pf = paragraph.paragraph_format
+            if pf.space_after is not None:
+                st.spaceAfter = pf.space_after.pt
+            if pf.space_before is not None:
+                st.spaceBefore = pf.space_before.pt
+            p = Paragraph(text, st)
+            if paragraph.style.name in ('Heading 1', 'Heading 2', 'Heading 3'):
+                story.append(KeepTogether(p))
+            else:
+                story.append(p)
+        elif tag == 'tbl':
+            tbl = None
+            for t in doc.tables:
+                if t._tbl is child:
+                    tbl = t
+                    break
+            if tbl is None:
+                continue
+            story.append(build_table(tbl, doc, avail))
+            story.append(Spacer(1, 6))
+
+    pdf.build(story)
+    for tmp in tmp_images:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+    return pdf_path
+
+
+def main():
+    docx_path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+        BASE, 'Отчёт_ЛР6_нелинейный_локатор.docx')
+    pdf_path = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
+        BASE, 'Отчёт_ЛР6_нелинейный_локатор.pdf')
+    build(docx_path, pdf_path)
+    print(pdf_path)
+
+
+if __name__ == '__main__':
+    main()

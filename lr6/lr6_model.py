@@ -15,7 +15,9 @@
   • P2f ∝ R⁻⁶,  P3f ∝ R⁻⁸  → отношение P3f/P2f ∝ R⁻², т.е. по паре
     уровней (2f, 3f) расстояние R и отношение σ₃/σ₂ определяются совместно;
   • при неизменной геометрии переход CW → Pulse сдвигает уровень 2f на
-    20·lg(240/4) = +17,78 дБ, а уровень 3f — на 30·lg(240/4) = +26,67 дБ.
+    20·lg(240/4) = +35,56 дБ, а уровень 3f — на 30·lg(240/4) = +53,34 дБ
+    (мощность входит в N-ю гармонику в степени N, поэтому коэффициент
+    равен 10·N, а не 10).
 """
 
 import math
@@ -138,6 +140,24 @@ def stand_off_ratio(shift_db, harmonic, p_from, p_to):
     """
     excess = shift_db - mode_shift_db(p_from, p_to, harmonic)
     return 10 ** (excess / (10 * (2 * harmonic + 2)))
+
+
+def sigma_from_level(level_dbm, r, p_izl, harmonic, k_pot=K_POT):
+    """Нелинейное эффективное сечение рассеяния по уровню и расстоянию R.
+
+    Обратная задача к (1.50)/(1.51): при известном R (например, из подгонки
+    кривой L(R), то есть независимо от σ) уровень однозначно задаёт σ.
+    Для 2f:  σ₂ = P₂f·(4π)⁴·R⁶ / ((Pизл·Gизл)²·Gпр2f·λ2f²·Kпот)
+    Для 3f:  σ₃ = P₃f·(4π)⁵·R⁸ / ((Pизл·Gизл)³·Gпр3f·λ3f²·Kпот)
+    """
+    p = dbm_to_w(level_dbm)
+    if harmonic == 2:
+        num = p * (4 * math.pi) ** 4 * r ** 6
+        den = (p_izl * G_TX) ** 2 * G_2F * LAMBDA_2F ** 2 * k_pot
+    else:
+        num = p * (4 * math.pi) ** 5 * r ** 8
+        den = (p_izl * G_TX) ** 3 * G_3F * LAMBDA_3F ** 2 * k_pot
+    return num / den
 
 
 def implied_sigma3(depth_2f, depth_3f, sigma3_ref=SIG3_SEMI):
