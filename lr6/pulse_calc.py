@@ -123,7 +123,7 @@ def process_dist(path, p_izl, label):
         print(f'\n[{label}] файл {path} не найден или пуст — замеры по расстоянию не внесены')
         return
     print(f'\n=== Замеры по расстоянию ({label}) ===')
-    print(f'{"R, м":>7}{"L2f, дБм":>11}{"L3f, дБм":>11}'
+    print(f'{"R, м":>7}{"X, м":>8}{"Y, м":>8}{"L2f, дБм":>11}{"L3f, дБм":>11}'
           f'{"L2f(40дБ)":>12}{"L3f(40дБ)":>12}{"теор.2f":>10}{"теор.3f":>10}')
     for row in rows:
         r = row.get('R')
@@ -134,7 +134,7 @@ def process_dist(path, p_izl, label):
         c3 = level(row, 'L3f')
         t2 = theory_2f(p_izl, r)
         t3 = theory_3f(p_izl, r)
-        line = f'{fmt(r,1):>7}{fmt(l2,1):>11}'
+        line = f'{fmt(r,1):>7}{fmt(row.get("X"),2):>8}{fmt(row.get("Y"),2):>8}{fmt(l2,1):>11}'
         line += f'{fmt(l3,1):>11}' if l3 is not None else f'{"—":>11}'
         line += f'{fmt(c2,1):>12}'
         line += f'{fmt(c3,1):>12}' if c3 is not None else f'{"—":>12}'
@@ -151,6 +151,7 @@ def main():
     process_dist(os.path.join(base, 'cw_dist.csv'), P_CW, 'CW')
     process_dist(os.path.join(base, 'pulse_dist.csv'), P_PULSE, 'импульс')
     print('\nСводная проверка обоих проходов и сравнение с моделью: python3 diagnose_marks.py')
+    print('Подгонка кривых L(R) и независимая оценка глубины: python3 dist_fit.py')
 
 
 if __name__ == '__main__':
