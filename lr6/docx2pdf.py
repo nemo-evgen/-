@@ -94,40 +94,44 @@ def run_markup(run):
 
 
 def para_style(paragraph, doc):
-    """Определяет стиль абзаца по его имени и форматированию."""
+    """Определяет стиль абзаца по его имени и форматированию.
+
+    Размеры шрифтов и интервалы берутся из DOCX, чтобы PDF повторял
+    вёрстку исходного документа, а не собственные значения конвертера.
+    """
     name = paragraph.style.name if paragraph.style is not None else 'Normal'
     align = ALIGN.get(paragraph.alignment, TA_LEFT)
     pf = paragraph.paragraph_format
+    size = para_size(paragraph, doc)
     if name == 'Title':
-        return style_for('title', 18, bold=True, align=TA_CENTER,
+        return style_for('title', size, bold=True, align=TA_CENTER,
                          space_before=6, space_after=8)
-    if name == 'Heading 1':
-        return style_for('h1', 12.5, bold=True, align=TA_LEFT,
-                         space_before=7, space_after=3)
-    if name == 'Heading 2':
-        return style_for('h2', 11, bold=True, align=TA_LEFT,
-                         space_before=5, space_after=2)
-    if name == 'Heading 3':
-        return style_for('h3', 10.5, bold=True, align=TA_LEFT,
-                         space_before=4, space_after=2)
-    return style_for('body', 10, align=align, space_after=2.5, leading=11.0)
+    if name.startswith('Heading'):
+        level = 4 if len(name) < 8 else int(name.split()[-1])
+        before, after = {1: (7, 3), 2: (5, 2), 3: (4, 2), 4: (3, 1)}[level]
+        return style_for('h%d' % level, size, bold=True, align=TA_LEFT,
+                         space_before=before, space_after=after)
+    return style_for('body', size, align=align, space_after=2.0,
+                     leading=size * 1.10)
+
+
+DEFAULT_SIZES = {'Title': 18, 'Heading 1': 12, 'Heading 2': 10.5,
+                  'Heading 3': 10, 'Normal': 9.5}
 
 
 def para_size(paragraph, doc):
-    """Размер шрифта абзаца: из первого run, иначе из стиля."""
+    """Размер шрифта абзаца: из первого run, иначе из стиля документа."""
     for run in paragraph.runs:
         if run.font.size is not None:
             return run.font.size.pt
     name = paragraph.style.name if paragraph.style is not None else 'Normal'
-    if name == 'Title':
-        return 18
-    if name == 'Heading 1':
-        return 12.5
-    if name == 'Heading 2':
-        return 11
-    if name == 'Heading 3':
-        return 10.5
-    return 10
+    try:
+        size = doc.styles[name].font.size
+        if size is not None:
+            return size.pt
+    except KeyError:
+        pass
+    return DEFAULT_SIZES.get(name, 9.5)
 
 
 def has_page_break(paragraph):
@@ -186,8 +190,8 @@ def build_table(tbl, doc, avail_width):
                 text = ''.join(run_markup(r) for r in paragraph.runs)
                 images = image_story(paragraph, doc, avail_width)
                 if images:
-                    for img_path in images:
-                        chunks.append(img_path)
+                    for img_path, _w in images:
+                        chunks.append((img_path, _w))
                 if not text.strip():
                     continue
                 size = 9
@@ -227,16 +231,18 @@ def build_table(tbl, doc, avail_width):
             if isinstance(cell_data, list):
                 new_cell = []
                 for item in cell_data:
-                    if isinstance(item, str):
+                    if isinstance(item, tuple):
+                        img_path, _doc_w = item
                         try:
                             from PIL import Image as PILImage
-                            with PILImage.open(item) as im:
+                            with PILImage.open(img_path) as im:
                                 iw, ih = im.size
                         except Exception:               # noqa: BLE001
                             iw, ih = 1600, 1000
-                        w = col_w[c] if c < len(col_w) else avail_width
+                        limit = col_w[c] if c < len(col_w) else avail_width
+                        w = min(_doc_w * cm, limit) if _doc_w else limit
                         h = w * ih / iw
-                        new_cell.append(Image(item, width=w, height=h))
+                        new_cell.append(Image(img_path, width=w, height=h))
                     else:
                         new_cell.append(item)
                 row[c] = new_cell
@@ -263,7 +269,11 @@ def build_table(tbl, doc, avail_width):
 
 
 def image_story(paragraph, doc, avail_width):
-    """Извлекает встроенные изображения абзаца."""
+    """Извлекает встроенные изображения абзаца вместе с их размером.
+
+    Возвращает список пар (путь, ширина_см). Ширина берётся из wp:extent
+    документа, чтобы PDF повторял вёрстку DOCX.
+    """
     stories = []
     for run in paragraph.runs:
         for blip in run._r.findall('.//' + qn('a:blip')):
@@ -276,8 +286,20 @@ def image_story(paragraph, doc, avail_width):
             tmp = os.path.join(BASE, f'_tmp_img_{rid}.{ext}')
             with open(tmp, 'wb') as fh:
                 fh.write(blob)
-            stories.append(tmp)
+            stories.append((tmp, _image_width_cm(run)))
     return stories
+
+
+def _image_width_cm(run):
+    """Ширина вставленного изображения в сантиметрах (по wp:extent)."""
+    for extent in run._r.findall('.//' + qn('wp:extent')):
+        try:
+            cx = int(extent.get('cx'))
+        except (TypeError, ValueError):
+            continue
+        if cx > 0:
+            return Emu(cx).cm
+    return None
 
 
 def build(docx_path, pdf_path):
@@ -335,7 +357,7 @@ def build(docx_path, pdf_path):
                 continue
             if has_page_break(paragraph):
                 story.append(PageBreak())
-            for img_path in image_story(paragraph, doc, avail):
+            for img_path, doc_w in image_story(paragraph, doc, avail):
                 tmp_images.append(img_path)
                 try:
                     from PIL import Image as PILImage
@@ -344,7 +366,9 @@ def build(docx_path, pdf_path):
                 except Exception:                       # noqa: BLE001
                     w, h = 1600, 1000
                 width = avail
-                if paragraph.alignment == WD_ALIGN_PARAGRAPH.CENTER:
+                if doc_w:
+                    width = min(doc_w * cm, avail)
+                elif paragraph.alignment == WD_ALIGN_PARAGRAPH.CENTER:
                     width = min(avail, 15.5 * cm)
                 height = width * h / w
                 if height > 19 * cm:
@@ -360,7 +384,7 @@ def build(docx_path, pdf_path):
             size = para_size(paragraph, doc)
             st = para_style(paragraph, doc)
             st.fontSize = size
-            st.leading = size * 1.15
+            st.leading = size * 1.10
             # полужирный/курсив внутри абзаца задаётся разметкой run_markup
             if paragraph.alignment is None:
                 st.alignment = TA_LEFT
