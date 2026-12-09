@@ -536,9 +536,26 @@ function Deploy-CiPolicy {
             Write-Warn2 ('PolicyID не найден в XML, используется имя файла: ' + $policyId)
         }
         $target = Join-Path $Folder ($policyId + '.cip')
-        ConvertFrom-CIPolicy -XmlFilePath $XmlPath -BinaryFilePath $target | Out-Null
-        Write-Ok ('собран бинарный файл политики: ' + (Split-Path -Leaf $target))
-        $CipPath = $target
+        try {
+            ConvertFrom-CIPolicy -XmlFilePath $XmlPath -BinaryFilePath $target -ErrorAction Stop | Out-Null
+            Write-Ok ('собран бинарный файл политики: ' + (Split-Path -Leaf $target))
+            $CipPath = $target
+        } catch {
+            Write-Warn2 ('ConvertFrom-CIPolicy не удался: ' + $_.Exception.Message)
+            Write-Host '  укажите полный путь к готовому .cip файлу (Enter — пропуск этапа):' -ForegroundColor Yellow
+            $ans = (Read-Host).Trim()
+            if ($ans) {
+                if (Test-Path -LiteralPath $ans) { $CipPath = $ans }
+                else { Write-Warn2 ('файл не найден: ' + $ans) ; $CipPath = $null }
+            } else {
+                $CipPath = $null
+            }
+        }
+    }
+
+    if (-not $CipPath -or -not (Test-Path -LiteralPath $CipPath)) {
+        Write-Warn2 ('пропуск разворачивания политики: .cip файл недоступен')
+        return
     }
 
     $cip = Get-Item -LiteralPath $CipPath
