@@ -484,7 +484,23 @@ function Update-CiPolicy {
         $done = $true
     }
     if (-not $done) {
-        Write-Warn2 'ни CiTool, ни RefreshPolicy не найдены — политика применится после перезагрузки'
+        # Windows 10 1903+: обновление без перезагрузки через WMI (CiTool на сборке 18362 отсутствует)
+        $dir = Get-CiPoliciesDir
+        $cips = @(Get-ChildItem -LiteralPath $dir -Filter '*.cip' -File -ErrorAction SilentlyContinue)
+        if ($cips.Count -gt 0) {
+            foreach ($c in $cips) {
+                try {
+                    $r = Invoke-CimMethod -Namespace 'root\Microsoft\Windows\CI' -ClassName 'PS_UpdateAndCompareCIPolicy' -MethodName 'Update' -Arguments @{ FilePath = $c.FullName }
+                    Write-Info ('WMI Update: ' + $c.Name + ' ReturnValue=' + $r.ReturnValue)
+                    if ($r.ReturnValue -eq 0) { $done = $true }
+                } catch {
+                    Write-Warn2 ('WMI Update не выполнен для ' + $c.Name + ': ' + $_.Exception.Message)
+                }
+            }
+        }
+    }
+    if (-not $done) {
+        Write-Warn2 'ни CiTool, ни RefreshPolicy, ни WMI не применили политику — нужна перезагрузка'
     }
 }
 
